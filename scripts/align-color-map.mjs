@@ -1,0 +1,187 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { PNG } from 'pngjs';
+import turkeyGeo from '../src/data/geo/turkey.geo.json' with { type: 'json' };
+import { createGeoBounds, rasterizeGeometryMask } from './geo-bounds.mjs';
+
+const defaultRoot = process.cwd();
+const sourceName = 'turkey-color-source.png';
+const edgeMarginRatio = 0.005;
+const seaColor = [6, 14, 18];
+
+export function isPaintedLandColor(red, green, blue) {
+  const maximum = Math.max(red, green, blue);
+  const minimum = Math.min(red, green, blue);
+  const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+  const saturation = maximum === 0 ? 0 : (maximum - minimum) / maximum;
+  const cyanSea = blue > red * 1.12 && green > red * 1.05 && blue > green * 0.86 && green - red > 8;
+  const darkOrMutedSea = luminance < 40 || (saturation < 0.12 && luminance < 110);
+  return !cyanSea && !darkOrMutedSea;
+}
+
+function validateBounds(bounds, width, height, label) {
+  const valid = bounds
+    && Number.isInteger(bounds.left) && Number.isInteger(bounds.top)
+    && Number.isInteger(bounds.right) && Number.isInteger(bounds.bottom)
+    && bounds.left >= 0 && bounds.top >= 0
+    && bounds.right < width && bounds.bottom < height
+    && bounds.right > bounds.left && bounds.bottom > bounds.top;
+  if (!valid) throw new Error(`${label} must be a non-empty pixel bounding box inside the image.`);
+  return { left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom };
+}
+
+export function detectPaintedLandBounds(data, width, height) {
+  if (data.length !== width * height * 4) throw new Error('Color image dimensions do not match its RGBA pixel data.');
+  const visited = new Uint8Array(width * height);
+  const queue = new Int32Array(width * height);
+  const edgeMargin = Math.max(2, Math.floor(Math.min(width, height) * edgeMarginRatio));
+  let largest = null;
+
+  const isCandidate = (index) => {
+    const offset = index * 4;
+    return isPaintedLandColor(data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0);
+  };
+
+  for (let start = 0; start < visited.length; start += 1) {
+    if (visited[start]) continue;
+    const startX = start % width;
+    const startY = Math.floor(start / width);
+    if (startX < edgeMargin || startX >= width - edgeMargin || startY < edgeMargin || startY >= height - edgeMargin || !isCandidate(start)) {
+      visited[start] = 1;
+      continue;
+    }
+
+    let head = 0;
+    let tail = 0;
+    let left = width;
+    let top = height;
+    let right = -1;
+    let bottom = -1;
+    visited[start] = 1;
+    queue[tail] = start;
+    tail += 1;
+
+    while (head < tail) {
+      const index = queue[head] ?? 0;
+      head += 1;
+      const x = index % width;
+      const y = Math.floor(index / width);
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+
+      for (let nextY = Math.max(edgeMargin, y - 1); nextY <= Math.min(height - edgeMargin - 1, y + 1); nextY += 1) {
+        for (let nextX = Math.max(edgeMargin, x - 1); nextX <= Math.min(width - edgeMargin - 1, x + 1); nextX += 1) {
+          const nextIndex = nextY * width + nextX;
+          if (visited[nextIndex]) continue;
+          visited[nextIndex] = 1;
+          if (!isCandidate(nextIndex)) continue;
+          queue[tail] = nextIndex;
+          tail += 1;
+        }
+      }
+    }
+
+    if (!largest || tail > largest.size) largest = { size: tail, bounds: { left, top, right, bottom } };
+  }
+
+  if (!largest) throw new Error('Could not detect a connected painted-land region.');
+  return largest.bounds;
+}
+
+function findMaskBounds(mask, width, height) {
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  for (let index = 0; index < mask.length; index += 1) {
+    if ((mask[index] ?? 0) === 0) continue;
+    const x = index % width;
+    const y = Math.floor(index / width);
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  return validateBounds({ left, top, right, bottom }, width, height, 'Silhouette bounds');
+}
+
+function sampleChannel(data, width, height, x, y, channel) {
+  const sampleX = Math.max(0, Math.min(width - 1, x));
+  const sampleY = Math.max(0, Math.min(height - 1, y));
+  const x0 = Math.floor(sampleX);
+  const y0 = Math.floor(sampleY);
+  const x1 = Math.min(width - 1, x0 + 1);
+  const y1 = Math.min(height - 1, y0 + 1);
+  const fx = sampleX - x0;
+  const fy = sampleY - y0;
+  const top = (data[(y0 * width + x0) * 4 + channel] ?? 0) * (1 - fx)
+    + (data[(y0 * width + x1) * 4 + channel] ?? 0) * fx;
+  const bottom = (data[(y1 * width + x0) * 4 + channel] ?? 0) * (1 - fx)
+    + (data[(y1 * width + x1) * 4 + channel] ?? 0) * fx;
+  return top * (1 - fy) + bottom * fy;
+}
+
+export function alignColorPixels(sourceData, sourceWidth, sourceHeight, targetWidth, targetHeight, sourceBounds, targetBounds) {
+  const source = validateBounds(sourceBounds, sourceWidth, sourceHeight, 'Source bounds');
+  const target = validateBounds(targetBounds, targetWidth, targetHeight, 'Target bounds');
+  const output = Buffer.alloc(targetWidth * targetHeight * 4);
+
+  for (let index = 0; index < targetWidth * targetHeight; index += 1) {
+    const offset = index * 4;
+    output[offset] = seaColor[0];
+    output[offset + 1] = seaColor[1];
+    output[offset + 2] = seaColor[2];
+    output[offset + 3] = 255;
+
+    const x = index % targetWidth;
+    const y = Math.floor(index / targetWidth);
+    if (x < target.left || x > target.right || y < target.top || y > target.bottom) continue;
+    const tx = (x - target.left) / Math.max(1, target.right - target.left);
+    const ty = (y - target.top) / Math.max(1, target.bottom - target.top);
+    const sourceX = source.left + tx * (source.right - source.left);
+    const sourceY = source.top + ty * (source.bottom - source.top);
+    output[offset] = Math.round(sampleChannel(sourceData, sourceWidth, sourceHeight, sourceX, sourceY, 0));
+    output[offset + 1] = Math.round(sampleChannel(sourceData, sourceWidth, sourceHeight, sourceX, sourceY, 1));
+    output[offset + 2] = Math.round(sampleChannel(sourceData, sourceWidth, sourceHeight, sourceX, sourceY, 2));
+  }
+
+  return output;
+}
+
+async function loadCalibration(root) {
+  const path = resolve(root, 'scripts/color-calibration.json');
+  try {
+    const parsed = JSON.parse(await readFile(path, 'utf8'));
+    return parsed.sourceBounds ?? null;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw new Error(`Could not read color calibration: ${error.message}`);
+  }
+}
+
+export async function alignColorMap({ root = defaultRoot, sourcePath = resolve(root, 'assets', sourceName), outputPath = resolve(root, 'public/terrain/turkey-color.png'), grid = createGeoBounds(turkeyGeo), landMask = rasterizeGeometryMask(turkeyGeo, grid, 2), sourceBounds = null } = {}) {
+  const sourceImage = PNG.sync.read(await readFile(sourcePath));
+  const detectedBounds = detectPaintedLandBounds(sourceImage.data, sourceImage.width, sourceImage.height);
+  const manualBounds = sourceBounds ?? await loadCalibration(root);
+  const registeredSourceBounds = validateBounds(manualBounds ?? detectedBounds, sourceImage.width, sourceImage.height, 'Source bounds');
+  const targetBounds = findMaskBounds(landMask, grid.width, grid.height);
+  const data = alignColorPixels(sourceImage.data, sourceImage.width, sourceImage.height, grid.width, grid.height, registeredSourceBounds, targetBounds);
+  await writeFile(outputPath, PNG.sync.write({ width: grid.width, height: grid.height, data }, { colorType: 2, inputColorType: 6, bitDepth: 8, deflateLevel: 9 }));
+  return { width: grid.width, height: grid.height, sourceBounds: registeredSourceBounds, targetBounds };
+}
+
+async function main() {
+  const root = process.cwd();
+  const result = await alignColorMap({ root });
+  console.log(`Renk haritası hizalandı: ${result.width}x${result.height}; kaynak bbox ${JSON.stringify(result.sourceBounds)}; hedef bbox ${JSON.stringify(result.targetBounds)}.`);
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  main().catch((error) => {
+    console.error(`Renk haritası hizalanamadı: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
