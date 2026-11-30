@@ -52,4 +52,11 @@ describe('grimoire layout', () => {
     expect(css).toMatch(/\.source-link[^}]*overflow-wrap:\s*anywhere/u);
     expect(css).toMatch(/\.record-narrative[^}]*white-space:\s*pre-wrap/u);
   });
+
+  it('stretches the page-turn sheet across the book instead of collapsing it', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/grimoire/styles.css'), 'utf8');
+    const pageTurn = css.match(/\.page-turn\s*\{([^}]+)\}/u)?.[1] ?? '';
+
+    expect(pageTurn).toMatch(/align-items:\s*stretch/u);
+  });
 });

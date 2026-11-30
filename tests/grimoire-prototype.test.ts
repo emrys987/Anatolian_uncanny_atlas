@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { folkloreData } from '../src/data/folkloreData';
-import { buildElementGroups, groupsByRegion } from '../src/prototype/grimoire/elementGroups';
+import { buildElementGroupIndex, buildElementGroups, groupsByRegion, resolveElementGroupsForRecords } from '../src/grimoire/elementGroups';
 
 describe('isolated grimoire element groups', () => {
   it('assigns every source record to exactly one pin without changing its record', () => {
@@ -31,17 +31,25 @@ describe('isolated grimoire element groups', () => {
     expect(bocuk?.stories[0]?.record).not.toBe(bocuk?.stories[1]?.record);
   });
 
-  it('separates shared regional families by region and marks only wholly low-confidence pins', () => {
+  it('keeps regional families on separate source-record pins and marks low-confidence pins', () => {
     const grouped = groupsByRegion(folkloreData);
-    const familyRegions = ['akdeniz', 'ic-anadolu', 'karadeniz', 'dogu-anadolu'] as const;
-    const regionalGroups = familyRegions.map((region) =>
-      grouped[region].find((group) => group.elementId === 'alkarisi-regional'),
+    const regionalRecordIds = [
+      'akdeniz-cukurova-alkarisi-lohusa-ve-bebegi-hedefleyen-gece-varligi',
+      'akdeniz-cukurova-da-igneyle-yakalanan-alkarisi-ve-yedi-yillik-hizmet',
+      'ic-anadolu-alkarisi-albasti',
+      'karadeniz-rize-cazi-cazikarisi-lohusa-ve-yeni-dogan-cevresindeki-saldirgan-disi-varlik',
+      'karadeniz-alkarisi-albasmasi-albiz-dogu-karadeniz-de-cadidan-ayrilan-logusa-tehdidi',
+      'dogu-anadolu-alkarisi-albasti-dogu-anadolu-daki-genel-varyant',
+      'dogu-anadolu-erzincan-kemaliye-alkarisi-firat-karasu-su-varligi',
+      'dogu-anadolu-tunceli-cemisgezek-alkarisi-yasli-ve-cirkin-kadin',
+    ];
+    const regionalGroups = regionalRecordIds.map((recordId) =>
+      Object.values(grouped).flat().find((group) => group.elementId === recordId),
     );
 
     expect(regionalGroups.every(Boolean)).toBe(true);
-    expect(regionalGroups.map((group) => group?.region)).toEqual(familyRegions);
-    expect(regionalGroups.map((group) => group?.stories.length)).toEqual([3, 1, 2, 3]);
-    expect(grouped['ic-anadolu'].find((group) => group.elementId === 'enkebit')?.lowConfidence).toBe(true);
+    expect(regionalGroups.map((group) => group?.stories.length)).toEqual(regionalRecordIds.map(() => 1));
+    expect(grouped['ic-anadolu'].find((group) => group.elementId === 'ic-anadolu-enkebit')?.lowConfidence).toBe(true);
     expect(grouped['marmara-trakya'].find((group) => group.elementId === 'bocuk-camlica')?.lowConfidence).toBe(false);
   });
 
@@ -50,5 +58,22 @@ describe('isolated grimoire element groups', () => {
 
     expect(grouped.karadeniz.find((group) => group.elementId === 'tekinsiz-mekan-karadeniz')?.kind).toBe('place');
     expect(grouped['ic-anadolu'].find((group) => group.elementId === 'soz-varligi-ic-anadolu')?.kind).toBe('lexicon');
+  });
+
+  it('keeps different entities at a shared coordinate in separate one-story groups', () => {
+    const groups = buildElementGroups(folkloreData);
+    const index = buildElementGroupIndex(groups);
+    const bocukRecords = folkloreData.filter((record) => record.id.startsWith('marmara-trakya-bocuk'));
+    const egeCluster = folkloreData.filter((record) =>
+      record.region === 'ege' && record.geo.lat.toFixed(2) === '38.68' && record.geo.lng.toFixed(2) === '29.42',
+    );
+
+    const bocukPinGroups = resolveElementGroupsForRecords(bocukRecords, index);
+    expect(bocukPinGroups).toHaveLength(1);
+    expect(bocukPinGroups[0]?.stories.map(({ record }) => record.id)).toEqual(bocukRecords.map((record) => record.id));
+
+    const egePinGroups = resolveElementGroupsForRecords(egeCluster, index);
+    expect(egePinGroups.map((group) => group.elementId)).toEqual(egeCluster.map((record) => record.id));
+    expect(egePinGroups.every((group) => group.stories.length === 1)).toBe(true);
   });
 });

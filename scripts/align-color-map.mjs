@@ -9,6 +9,7 @@ const defaultRoot = process.cwd();
 const sourceName = 'turkey-color-source.png';
 const edgeMarginRatio = 0.005;
 const seaColor = [6, 14, 18];
+const landFallbackColor = [72, 77, 62];
 
 export function isPaintedLandColor(red, green, blue) {
   const maximum = Math.max(red, green, blue);
@@ -124,6 +125,27 @@ function sampleChannel(data, width, height, x, y, channel) {
   return top * (1 - fy) + bottom * fy;
 }
 
+function nearestPaintedLandColor(data, width, height, x, y, maxRadius = 8) {
+  const centerX = Math.round(x);
+  const centerY = Math.round(y);
+  for (let radius = 1; radius <= maxRadius; radius += 1) {
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const px = centerX + dx;
+        const py = centerY + dy;
+        if (px < 0 || px >= width || py < 0 || py >= height) continue;
+        const offset = (py * width + px) * 4;
+        const red = data[offset] ?? 0;
+        const green = data[offset + 1] ?? 0;
+        const blue = data[offset + 2] ?? 0;
+        if (isPaintedLandColor(red, green, blue)) return [red, green, blue];
+      }
+    }
+  }
+  return landFallbackColor;
+}
+
 export function alignColorPixels(sourceData, sourceWidth, sourceHeight, targetWidth, targetHeight, sourceBounds, targetBounds) {
   const source = validateBounds(sourceBounds, sourceWidth, sourceHeight, 'Source bounds');
   const target = validateBounds(targetBounds, targetWidth, targetHeight, 'Target bounds');
@@ -143,9 +165,14 @@ export function alignColorPixels(sourceData, sourceWidth, sourceHeight, targetWi
     const ty = (y - target.top) / Math.max(1, target.bottom - target.top);
     const sourceX = source.left + tx * (source.right - source.left);
     const sourceY = source.top + ty * (source.bottom - source.top);
-    output[offset] = Math.round(sampleChannel(sourceData, sourceWidth, sourceHeight, sourceX, sourceY, 0));
-    output[offset + 1] = Math.round(sampleChannel(sourceData, sourceWidth, sourceHeight, sourceX, sourceY, 1));
-    output[offset + 2] = Math.round(sampleChannel(sourceData, sourceWidth, sourceHeight, sourceX, sourceY, 2));
+    const sample = [0, 1, 2].map((channel) => Math.round(sampleChannel(sourceData, sourceWidth, sourceHeight, sourceX, sourceY, channel)));
+    const color = isPaintedLandColor(sample[0] ?? 0, sample[1] ?? 0, sample[2] ?? 0)
+      ? sample
+      : nearestPaintedLandColor(sourceData, sourceWidth, sourceHeight, sourceX, sourceY);
+    output[offset] = color[0] ?? landFallbackColor[0];
+    output[offset + 1] = color[1] ?? landFallbackColor[1];
+    output[offset + 2] = color[2] ?? landFallbackColor[2];
+    output[offset + 3] = 255;
   }
 
   return output;

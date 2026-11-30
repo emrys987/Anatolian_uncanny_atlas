@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Mılaketler — gümüş kalem portresi</title>
+  <desc id="desc">Yüz ayrıntısı olmayan, insanı andıran fakat kısa ve yere yakın duran bir gölge silüeti.</desc>
+  <defs>
+    <radialGradient id="paper" cx="50%" cy="48%" r="72%">
+      <stop offset="0" stop-color="#302820"/>
+      <stop offset=".53" stop-color="#241d16"/>
+      <stop offset="1" stop-color="#0d0a07"/>
+    </radialGradient>
+    <radialGradient id="edge" cx="50%" cy="49%" r="68%">
+      <stop offset=".4" stop-color="#0a0806" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0a0806" stop-opacity=".97"/>
+    </radialGradient>
+    <linearGradient id="silhouette" x1=".15" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#e2ddd0" stop-opacity=".18"/>
+      <stop offset=".42" stop-color="#cfc9bb" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#0a0806" stop-opacity=".92"/>
+    </linearGradient>
+    <pattern id="hatch" width="13" height="13" patternTransform="rotate(33)" patternUnits="userSpaceOnUse">
+      <path d="M0 0V13M6.5 0V13" stroke="#e2ddd0" stroke-opacity=".27" stroke-width=".8"/>
+      <path d="M-3 6.5H10M3 0H16" stroke="#cfc9bb" stroke-opacity=".2" stroke-width=".8"/>
+    </pattern>
+    <clipPath id="form">
+      <path d="M433 402c-31-35-42-88-35-136 8-58 46-97 102-101 61-4 104 34 114 92 10 52-8 112-45 149 47 20 101 34 133 72 32 39 28 92 8 136l-45 129 39 105c-95 31-274 30-371-1l42-109-48-131c-16-44-19-91 11-127 27-32 63-56 95-78Z"/>
+    </clipPath>
+    <filter id="smoke" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="25"/>
+    </filter>
+  </defs>
+
+  <g id="bg" data-layer="bg">
+    <rect width="1000" height="1000" fill="url(#paper)"/>
+    <g fill="none" stroke="#cfc9bb" stroke-linecap="round" opacity=".1">
+      <path d="M76 205c54-61 63-111 34-154m793 64c-37 44-45 86-26 129M85 752c38 41 47 84 26 129m796-181c-33 39-42 81-21 127" stroke-width="1.7"/>
+      <path d="m146 132 34-36m641 52 41-40M113 851l34 32m627-726 39 10" stroke-width="1"/>
+    </g>
+    <rect width="1000" height="1000" fill="url(#edge)"/>
+  </g>
+
+  <g id="subject" data-layer="subject" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(190 300) scale(.62)">
+    <path d="M433 402c-31-35-42-88-35-136 8-58 46-97 102-101 61-4 104 34 114 92 10 52-8 112-45 149 47 20 101 34 133 72 32 39 28 92 8 136l-45 129 39 105c-95 31-274 30-371-1l42-109-48-131c-16-44-19-91 11-127 27-32 63-56 95-78Z" fill="url(#silhouette)" stroke="#cfc9bb" stroke-opacity=".56" stroke-width="2"/>
+    <path d="M421 253c15-48 48-76 91-82 47-7 82 22 96 64-37-22-78-23-115-8-27 11-49 23-72 43Z" fill="#0a0806"/>
+    <path d="M457 236c-9 42-5 80 13 112m88-131c14 40 12 81-5 120" fill="none" stroke="#e2ddd0" stroke-opacity=".24" stroke-width="1.1"/>
+    <path d="M461 397c-26 49-46 104-52 159m84-142c-19 81-28 183-26 285m53-292c-2 103 5 194 18 286m35-290c27 87 42 174 52 265m-198-237c-43 72-65 150-73 239m247-234c42 67 59 142 65 221" fill="none" stroke="#e2ddd0" stroke-opacity=".49" stroke-width="1.35"/>
+    <g clip-path="url(#form)" fill="none" stroke="#cfc9bb" stroke-linecap="round">
+      <path d="M397 435 589 762m-151-372 205 382m-164-374 222 372m-301-229 167 272m155-313L526 776m220-289L548 793m222-244L574 791m-293-116 104 139" opacity=".39" stroke-width="1.1"/>
+      <path d="M377 479c104 45 221 53 338 12m-360 54c118 45 242 54 365 13m-386 61c130 40 261 47 397 11m-395 62c133 35 266 36 402 3m-382 66c122 29 248 27 371-5" opacity=".3" stroke-width="1"/>
+    </g>
+    <path d="M402 442c50 36 109 51 169 39 37 5 72 24 98 49-45 39-98 60-162 61-63 1-119-19-159-54 12-36 29-67 54-95Z" fill="url(#hatch)" opacity=".72"/>
+    <path d="M469 407c27 20 67 22 93 0m-104 16c-19 19-34 40-46 67m156-69c18 19 33 40 44 64" fill="none" stroke="#e2ddd0" stroke-opacity=".45" stroke-width="1.4"/>
+    <path d="M427 771c38 19 76 28 115 28 38 0 77-8 115-27l29 87c-95 31-274 30-371-1l32-87c26 0 53 0 80 0Z" fill="#0a0806" stroke="#cfc9bb" stroke-opacity=".41" stroke-width="1.4"/>
+    <path d="M324 872c112 28 238 29 360 0m-337 27c101 25 213 26 315 2" fill="none" stroke="#cfc9bb" stroke-opacity=".36" stroke-width="1.1"/>
+    </g>
+  </g>
+
+  <g id="foliage" data-layer="foliage" aria-hidden="true"/>
+
+  <g id="mist" data-layer="mist" fill="none" stroke="#cfc9bb" stroke-linecap="round">
+    <path d="M89 803c89-48 174-48 256-9m308 2c88-48 176-47 265 4M116 862c62-21 115-17 164 6m437-8c53-22 108-20 164 3" opacity=".19" stroke-width="2.4" filter="url(#smoke)"/>
+    <path d="M98 829c82-36 162-34 240-7m326 1c81-35 162-33 244 3" opacity=".24" stroke-width="1.4"/>
+    <path d="M430 700c-37 27-50 56-40 85m165-95c39 23 52 50 44 79" opacity=".16" stroke-width="1.2"/>
+    <path d="M150 928c140-18 245-17 351 0m1 0c105-17 210-18 349 0" opacity=".2" stroke-width="1.1"/>
+  </g>
+
+  <g id="glow" data-layer="glow" fill="#7d8f7a">
+    <circle cx="267" cy="517" r="2.5" opacity=".18"/>
+    <circle cx="729" cy="434" r="2" opacity=".2"/>
+    <path d="M244 709c8-7 13-8 17-6-2 7-6 10-14 12Z" opacity=".18"/>
+    <path d="M747 686c7-8 12-10 16-8-2 7-6 11-13 14Z" opacity=".19"/>
+  </g>
+
+  <g id="vignette" aria-hidden="true">
+    <rect width="1000" height="1000" fill="url(#edge)"/>
+  </g>
+</svg>

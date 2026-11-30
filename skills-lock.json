@@ -29,6 +29,13 @@
       "skillPath": "skills/canvas-design/SKILL.md",
       "computedHash": "1866477474e694f562261008bb6a817e53f027b6347b062fbd1e2ee2eb83f20d"
     },
+    "character-consistency": {
+      "source": "GenielabsOpenSource/style-consistency-ai",
+      "commit": "40116a436fde1758b215c4739be5123d89fa868c",
+      "sourceType": "github",
+      "skillPath": "skills/character-consistency/SKILL.md",
+      "computedHash": "5220c63d8ac62ba819dea833c6c7fe7468ec34840cd9f609bfe7b5de9a375ace"
+    },
     "choreograph": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
@@ -56,6 +63,13 @@
       "sourceType": "github",
       "skillPath": "skills/docs/SKILL.md",
       "computedHash": "e273fe72a3464c57bf12d706f401d7f2cece354c8f4e6af6f2ad9decabba3882"
+    },
+    "drawthings": {
+      "source": "domoarigatomrburato/agent-skills",
+      "commit": "dc79bb2f7fe33320e56c4846775ca418f5bb3669",
+      "sourceType": "github",
+      "skillPath": "skills/drawthings/SKILL.md",
+      "computedHash": "4f26ec63838028dffd6c12f1ccde285eacbe0c9967d7487dd3bda57d835b345d"
     },
     "emil-design-eng": {
       "source": "emilkowalski/skills",
@@ -91,6 +105,13 @@
       "sourceType": "github",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "computedHash": "f67882e6c8a0707b0451dcf5e39ad8c592e04099987d5fc0fdbfca7e31752ae4"
+    },
+    "krea-prompt": {
+      "source": "domoarigatomrburato/agent-skills",
+      "commit": "dc79bb2f7fe33320e56c4846775ca418f5bb3669",
+      "sourceType": "github",
+      "skillPath": "skills/krea-prompt/SKILL.md",
+      "computedHash": "d8fa2bd7c380fe078a55037cd79d29c237236a2c8c45c9d1a3413b9f659fa1d8"
     },
     "r3f-best-practices": {
       "source": "emalorenzo/three-agent-skills",
@@ -169,6 +190,13 @@
       "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
       "computedHash": "aebf31005304471faf17d97d04255fb141340110b5316f29f622eb4cb61ec76d"
     },
+    "use-drawthings-cli": {
+      "source": "drawthingsai/draw-things-community",
+      "commit": "cb2d4c61d1b58816ce1843481e74293a240e5bf4",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/use-drawthings-cli/SKILL.md",
+      "computedHash": "63f38d1e685afce5d644825b537bf319257ab30df70d4d3c0dec59d303226d97"
+    },
     "vercel-composition-patterns": {
       "source": "vercel-labs/agent-skills",
       "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
@@ -203,6 +231,13 @@
       "sourceType": "github",
       "skillPath": "skills/web/web3d/SKILL.md",
       "computedHash": "211293bba3779ecbab40a74a568fdfbdf7581e299cdb404b283679fdf9a5dc1a"
+    },
+    "z-image-prompt": {
+      "source": "domoarigatomrburato/agent-skills",
+      "commit": "dc79bb2f7fe33320e56c4846775ca418f5bb3669",
+      "sourceType": "github",
+      "skillPath": "skills/z-image-prompt/SKILL.md",
+      "computedHash": "55fbcbeee315d2d1fa0aa6081152446c6377072029a6fbc1b6cd386736c96ff7"
     }
   }
 }

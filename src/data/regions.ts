@@ -28,6 +28,33 @@ function ringCentroid(ring: Position[]): { area: number; x: number; y: number } 
   return { area: signedArea, x: x / (6 * signedArea), y: y / (6 * signedArea) };
 }
 
+function nearestInteriorPoint(feature: RegionFeature, desired: Position): Position {
+  const polygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+  const positions = polygons.flat(2);
+  const minLng = Math.min(...positions.map(([lng]) => lng));
+  const maxLng = Math.max(...positions.map(([lng]) => lng));
+  const minLat = Math.min(...positions.map(([, lat]) => lat));
+  const maxLat = Math.max(...positions.map(([, lat]) => lat));
+  const [desiredX, desiredY] = toWorld(desired[1], desired[0]);
+  let nearest: Position | undefined;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+
+  for (let lat = minLat + 0.005; lat < maxLat; lat += 0.01) {
+    for (let lng = minLng + 0.005; lng < maxLng; lng += 0.01) {
+      if (!containsPoint(feature, lng, lat)) continue;
+      const [x, y] = toWorld(lat, lng);
+      const distance = Math.hypot(x - desiredX, y - desiredY);
+      if (distance < nearestDistance) {
+        nearest = [lng, lat];
+        nearestDistance = distance;
+      }
+    }
+  }
+
+  if (!nearest) throw new Error(`Could not find an interior point for region: ${feature.properties.id}`);
+  return nearest;
+}
+
 function pointForRegion(id: string): { lat: number; lng: number } {
   const feature = features.find((entry) => entry.properties.id === id);
   if (!feature) throw new Error(`Missing polygon for region: ${id}`);
@@ -46,23 +73,7 @@ function pointForRegion(id: string): { lat: number; lng: number } {
   }
   let candidate: Position = weight > 1e-10 ? toGeo(x / weight, y / weight) : [0, 0];
   if (!containsPoint(feature, candidate[1], candidate[0])) {
-    const positions = polygons.flat(2);
-    const minLng = Math.min(...positions.map(([lng]) => lng));
-    const maxLng = Math.max(...positions.map(([lng]) => lng));
-    const minLat = Math.min(...positions.map(([, lat]) => lat));
-    const maxLat = Math.max(...positions.map(([, lat]) => lat));
-    let found: Position | undefined;
-    for (let step = 1; step <= 64 && !found; step += 1) {
-      for (let row = 1; row < step && !found; row += 1) {
-        for (let column = 1; column < step; column += 1) {
-          const lng = minLng + (column / step) * (maxLng - minLng);
-          const lat = minLat + (row / step) * (maxLat - minLat);
-          if (containsPoint(feature, lng, lat)) { found = [lng, lat]; break; }
-        }
-      }
-      if (found) candidate = [found[1], found[0]];
-    }
-    if (!found) throw new Error(`Could not find an interior point for region: ${id}`);
+    candidate = nearestInteriorPoint(feature, [candidate[1], candidate[0]]).reverse() as Position;
   }
   return { lat: candidate[0]!, lng: candidate[1]! };
 }

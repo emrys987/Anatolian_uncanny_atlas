@@ -3,3 +3,7 @@ dist
 .DS_Store
 *.tsbuildinfo
 .agents/
+
+.venv/
+art_pipeline/
+.env

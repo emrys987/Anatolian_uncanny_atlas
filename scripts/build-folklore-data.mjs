@@ -9,13 +9,6 @@ const sourcePath = resolve(root, 'anadolu-korku-hikayeleri-derlemesi.md');
 const outputPath = resolve(root, 'src/data/folkloreData.ts');
 
 const variantGroups = new Map([
-  ['marmara-trakya:1', 'bocuk-camlica'],
-  ['marmara-trakya:2', 'bocuk-camlica'],
-  ['ege:4', 'markut-usak'],
-  ['ege:5', 'markut-usak'],
-  ['ic-anadolu:1', 'at-binen-varlik'],
-  ['ic-anadolu:2', 'at-binen-varlik'],
-  ['dogu-anadolu:8', 'at-binen-varlik'],
   ['akdeniz:1', 'alkarisi-regional'],
   ['akdeniz:2', 'alkarisi-regional'],
   ['akdeniz:3', 'alkarisi-regional'],

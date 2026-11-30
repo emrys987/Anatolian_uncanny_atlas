@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 const regionNames = {
   'marmara-trakya': 'Marmara ve Trakya',
   ege: 'Ege',
@@ -66,6 +69,87 @@ const placeCatalog = [
   { name: 'Uşak', aliases: ['uşak'], lat: 38.68333, lng: 29.41667 },
 ];
 
+const regionFeatures = new Map(
+  JSON.parse(readFileSync(resolve(process.cwd(), 'src/data/geo/regions.geo.json'), 'utf8')).features
+    .map((feature) => [feature.properties.id, feature]),
+);
+const placeRegions = new Map([
+  ['Çemişgezek', 'dogu-anadolu'], ['Karahallı', 'ege'], ['Kadınhanı', 'ic-anadolu'], ['Çarşıbaşı', 'karadeniz'],
+  ['Nusaybin', 'guneydogu-anadolu'], ['Şanlıurfa', 'guneydogu-anadolu'], ['Kemaliye', 'dogu-anadolu'],
+  ['Sumbas', 'akdeniz'], ['Kadirli', 'akdeniz'], ['Ceyhan', 'akdeniz'], ['Gelibolu', 'marmara-trakya'],
+  ['Keşan', 'marmara-trakya'], ['Eceabat', 'marmara-trakya'], ['Şarköy', 'marmara-trakya'],
+  ['Çanakkale', 'marmara-trakya'], ['Banaz', 'ege'], ['Sivaslı', 'ege'], ['Eşme', 'ege'], ['Ulubey', 'ege'],
+  ['Dereli', 'karadeniz'], ['Doğankent', 'karadeniz'], ['Yağlıdere', 'karadeniz'], ['Çanakçı', 'karadeniz'],
+  ['Tirebolu', 'karadeniz'], ['Midyat', 'guneydogu-anadolu'], ['Savur', 'guneydogu-anadolu'],
+  ['Trabzon', 'karadeniz'], ['Giresun', 'karadeniz'], ['Rize', 'karadeniz'], ['Bayburt', 'karadeniz'],
+  ['Artvin', 'karadeniz'], ['Tunceli', 'dogu-anadolu'], ['Erzurum', 'dogu-anadolu'], ['Erzincan', 'dogu-anadolu'],
+  ['Elazığ', 'dogu-anadolu'], ['Bingöl', 'dogu-anadolu'], ['Kars', 'dogu-anadolu'], ['İzmir', 'ege'],
+  ['Adana', 'akdeniz'], ['Denizli', 'ege'], ['Konya', 'ic-anadolu'], ['Mardin', 'guneydogu-anadolu'],
+  ['Edirne', 'marmara-trakya'], ['Uşak', 'ege'],
+]);
+const interiorSampleCache = new Map();
+
+function polygons(feature) {
+  return feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+}
+
+function pointInRing(lng, lat, ring) {
+  let inside = false;
+  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index, index += 1) {
+    const currentPoint = ring[index];
+    const previousPoint = ring[previous];
+    if (!currentPoint || !previousPoint) continue;
+    if ((currentPoint[1] > lat) !== (previousPoint[1] > lat)
+      && lng < ((previousPoint[0] - currentPoint[0]) * (lat - currentPoint[1])) / (previousPoint[1] - currentPoint[1]) + currentPoint[0]) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function isInsideRegion(region, lng, lat) {
+  const feature = regionFeatures.get(region);
+  if (!feature) return false;
+  return polygons(feature).some((polygon) => pointInRing(lng, lat, polygon[0])
+    && !polygon.slice(1).some((hole) => pointInRing(lng, lat, hole)));
+}
+
+function interiorSamples(region) {
+  const cached = interiorSampleCache.get(region);
+  if (cached) return cached;
+  const feature = regionFeatures.get(region);
+  if (!feature) return [];
+  const rings = polygons(feature).flat(2);
+  const minLng = Math.min(...rings.map(([lng]) => lng));
+  const maxLng = Math.max(...rings.map(([lng]) => lng));
+  const minLat = Math.min(...rings.map(([, lat]) => lat));
+  const maxLat = Math.max(...rings.map(([, lat]) => lat));
+  const step = 0.02;
+  const result = [];
+  for (let lat = minLat; lat <= maxLat; lat += step) {
+    for (let lng = minLng; lng <= maxLng; lng += step) {
+      if (isInsideRegion(region, lng, lat)) result.push({ lat, lng });
+    }
+  }
+  interiorSampleCache.set(region, result);
+  return result;
+}
+
+function placeInsideRegion(region, point) {
+  if (isInsideRegion(region, point.lng, point.lat)) return { lat: point.lat, lng: point.lng };
+  const cosine = Math.cos(point.lat * Math.PI / 180);
+  let nearest = null;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const sample of interiorSamples(region)) {
+    const distance = ((sample.lng - point.lng) * cosine) ** 2 + (sample.lat - point.lat) ** 2;
+    if (distance < nearestDistance) {
+      nearest = sample;
+      nearestDistance = distance;
+    }
+  }
+  return nearest ? { lat: nearest.lat, lng: nearest.lng } : regionAnchors[region];
+}
+
 function fold(value) {
   return value
     .replaceAll('ı', 'i')
@@ -82,7 +166,7 @@ export function resolveGeo(record) {
   const normalizedLocation = fold(record.location);
   const matches = placeCatalog
     .flatMap((place) => place.aliases.map((alias) => ({ place, alias, index: normalizedLocation.indexOf(fold(alias)) })))
-    .filter((match) => match.index >= 0)
+    .filter((match) => match.index >= 0 && placeRegions.get(match.place.name) === record.region)
     .sort((left, right) => left.index - right.index || right.alias.length - left.alias.length);
 
   if (matches.length > 0) {
@@ -98,20 +182,17 @@ export function resolveGeo(record) {
         : uniquePlaces.length > 1
           ? `Yaklaşık — ${uniquePlaces[0]?.name}–${uniquePlaces.at(-1)?.name} hattı`
           : `Yaklaşık — ${place.name} çevresi`;
-      return {
-        lat,
-        lng,
-        label,
-        precision: 'region',
-      };
+      const point = placeInsideRegion(record.region, { lat, lng });
+      return { ...point, label, precision: 'region' };
     }
     const mostSpecific = [...matches].sort((left, right) => right.alias.length - left.alias.length || left.index - right.index)[0];
     const exactPlace = mostSpecific?.place ?? place;
+    const point = placeInsideRegion(record.region, exactPlace);
+    const snapped = point.lat !== exactPlace.lat || point.lng !== exactPlace.lng;
     return {
-      lat: exactPlace.lat,
-      lng: exactPlace.lng,
-      label: exactPlace.name,
-      precision: 'place',
+      ...point,
+      label: snapped ? `Yaklaşık — ${exactPlace.name} çevresi` : exactPlace.name,
+      precision: snapped ? 'region' : 'place',
     };
   }
 

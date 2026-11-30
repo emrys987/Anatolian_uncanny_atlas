@@ -32,8 +32,7 @@ export const folkloreData = [
       "precision": "place"
     },
     "narrativeType": "Karma",
-    "confidence": "Orta-Yüksek",
-    "variantOf": "bocuk-camlica"
+    "confidence": "Orta-Yüksek"
   },
   {
     "id": "marmara-trakya-bocuk-karisi-bocuk-cadisi",
@@ -66,8 +65,7 @@ export const folkloreData = [
       "precision": "place"
     },
     "narrativeType": "Karma",
-    "confidence": "Orta-Yüksek",
-    "variantOf": "bocuk-camlica"
+    "confidence": "Orta-Yüksek"
   },
   {
     "id": "marmara-trakya-hortlak",
@@ -92,8 +90,8 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.401666666666664,
-      "lng": 26.71466666666667,
+      "lat": 40.39197390000021,
+      "lng": 26.745605309569502,
       "label": "Yaklaşık — Gelibolu–Şarköy hattı",
       "precision": "region"
     },
@@ -124,8 +122,8 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.28278,
-      "lng": 26.54222,
+      "lat": 40.291973900000194,
+      "lng": 26.505605309569507,
       "label": "Yaklaşık — Gelibolu–Çanakkale hattı",
       "precision": "region"
     },
@@ -155,8 +153,8 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.28278,
-      "lng": 26.54222,
+      "lat": 40.291973900000194,
+      "lng": 26.505605309569507,
       "label": "Yaklaşık — Gelibolu–Çanakkale hattı",
       "precision": "region"
     },
@@ -192,8 +190,8 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.51499999999999,
-      "lng": 26.6935,
+      "lat": 40.51197390000023,
+      "lng": 26.705605309569503,
       "label": "Yaklaşık — Gelibolu sahası",
       "precision": "region"
     },
@@ -223,8 +221,8 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.28278,
-      "lng": 26.54222,
+      "lat": 40.291973900000194,
+      "lng": 26.505605309569507,
       "label": "Yaklaşık — Gelibolu–Çanakkale hattı",
       "precision": "region"
     },
@@ -360,8 +358,7 @@ export const folkloreData = [
       "precision": "region"
     },
     "narrativeType": "Karma",
-    "confidence": "Yüksek",
-    "variantOf": "markut-usak"
+    "confidence": "Yüksek"
   },
   {
     "id": "ege-marsik",
@@ -393,8 +390,7 @@ export const folkloreData = [
       "precision": "place"
     },
     "narrativeType": "Karma",
-    "confidence": "Yüksek",
-    "variantOf": "markut-usak"
+    "confidence": "Yüksek"
   },
   {
     "id": "ege-maykil",
@@ -591,9 +587,9 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.601,
-      "lng": 43.097,
-      "label": "Yaklaşık — Kars çevresi",
+      "lat": 38.35,
+      "lng": 28.1,
+      "label": "Yaklaşık — Ege",
       "precision": "region"
     },
     "narrativeType": "Karma",
@@ -961,8 +957,7 @@ export const folkloreData = [
       "precision": "place"
     },
     "narrativeType": "Memorat",
-    "confidence": "Yüksek",
-    "variantOf": "at-binen-varlik"
+    "confidence": "Yüksek"
   },
   {
     "id": "ic-anadolu-at-binen-cin",
@@ -987,14 +982,13 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.601,
-      "lng": 43.097,
-      "label": "Yaklaşık — Kars çevresi",
+      "lat": 39.1,
+      "lng": 33.1,
+      "label": "Yaklaşık — İç Anadolu",
       "precision": "region"
     },
     "narrativeType": "Memorat",
-    "confidence": "Orta-Yüksek",
-    "variantOf": "at-binen-varlik"
+    "confidence": "Orta-Yüksek"
   },
   {
     "id": "ic-anadolu-tanri-misafiri-ermis",
@@ -1233,8 +1227,8 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.917,
-      "lng": 38.389,
+      "lat": 40.896194100000166,
+      "lng": 38.384763600000966,
       "label": "Yaklaşık — Giresun çevresi",
       "precision": "region"
     },
@@ -1358,10 +1352,10 @@ export const folkloreData = [
       }
     ],
     "geo": {
-      "lat": 40.917,
-      "lng": 38.389,
-      "label": "Giresun",
-      "precision": "place"
+      "lat": 40.896194100000166,
+      "lng": 38.384763600000966,
+      "label": "Yaklaşık — Giresun çevresi",
+      "precision": "region"
     },
     "narrativeType": "Karma",
     "confidence": "Yüksek",
@@ -1757,8 +1751,7 @@ export const folkloreData = [
       "precision": "region"
     },
     "narrativeType": "Karma",
-    "confidence": "Orta",
-    "variantOf": "at-binen-varlik"
+    "confidence": "Orta"
   },
   {
     "id": "guneydogu-anadolu-evi-ele-geciren-cinler-ve-ezanla-kaybolan-baba-figuru",

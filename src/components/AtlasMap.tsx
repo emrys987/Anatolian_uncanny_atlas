@@ -1,46 +1,98 @@
 import { Html, Line, MapControls } from '@react-three/drei';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useReducedMotion } from 'framer-motion';
-import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
 import * as THREE from 'three';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { MapControls as MapControlsImpl } from 'three-stdlib';
 import type { FolklorRecord, RegionId } from '../types/folklore';
+import type { MapPin } from '../types/map-pin';
 import { regions } from '../data/regions';
+import regionalGeo from '../data/geo/regions.geo.json';
 import { createRegionBoundaryPaths, createRegionGlowGeometries, createTurkeyBorderGeometries, terrainHeightAt } from '../map/buildTurkeyGeometry';
-import { clampBoundaryLineWidth, createAmbientParticleGeometry, createLakeSurfaces, createRiverPaths, getAmbientLayerState } from '../map/mapAmbience';
-import { toWorld } from '../map/projection';
-import { getMapCameraBounds } from '../map/camera-bounds';
-import { projectNdcToOverlay } from '../map/overlay-projection';
+import { clampBoundaryLineWidth, createAmbientParticleGeometry, createLandBorderFogTexture, createRegionalFogTexture, createRiverPaths, getAmbientLayerState, LAND_BORDER_FOG_PROFILE, REGIONAL_FOG_PROFILE } from '../map/mapAmbience';
+import { toGeo, toWorld } from '../map/projection';
+import { fitRegionBounds, getMapCameraBounds } from '../map/camera-bounds';
+import { buildMapPins, getPinFanoutOffsets } from '../map/entity-pins';
+import { getSurfaceAnchorHeight } from '../map/world-anchors';
 import { findMotifRecords } from '../map/motif-links';
 import { TerrainFromTextures } from '../map/TerrainFromTextures';
-import type { TerrainHeightSampler } from '../map/terrain-sampler';
+import { terrainGrid, type TerrainHeightSampler } from '../map/terrain-sampler';
+import { loadCoastDistanceTexture } from '../map/coast-distance';
 
 interface AtlasMapProps {
   records: readonly FolklorRecord[];
   activeRegion: RegionId | null;
   selectedRecordId: string | null;
   motifFilter: string | null;
-  discoveredIds: readonly string[];
   enabled: boolean;
   introReveal: boolean;
   onSelectRegion: (region: RegionId) => void;
-  onSelectRecord: (record: FolklorRecord) => void;
+  onSelectPin?: (pin: MapPin) => void;
+  onReady: () => void;
+  onMapUnavailable?: () => void;
 }
 
-function createWaterMaterial() {
+function getCoastTextureUvTransform() {
+  const planeWidth = 80;
+  const planeHeight = 60;
+  const scale = new THREE.Vector2(planeWidth / terrainGrid.plane.width, planeHeight / terrainGrid.plane.height);
+  const offset = new THREE.Vector2(
+    (planeWidth / 2 - terrainGrid.plane.centerX) / terrainGrid.plane.width + 0.5 - scale.x / 2,
+    (planeHeight / 2 - terrainGrid.plane.centerY) / terrainGrid.plane.height + 0.5 - scale.y / 2,
+  );
+  return { scale, offset };
+}
+
+function createLandFallbackCoastTexture() {
+  const texture = new THREE.DataTexture(new Uint8Array([0, 255]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType);
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createWaterMaterial(coastTexture: THREE.DataTexture) {
+  const planeWidth = 80;
+  const planeHeight = 60;
+  const { scale: coastUvScale, offset: coastUvOffset } = getCoastTextureUvTransform();
+  const horizonRadius = Math.hypot(terrainGrid.plane.width / (2 * planeWidth), terrainGrid.plane.height / (2 * planeHeight));
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 } },
+    uniforms: {
+      uTime: { value: 0 }, uCoast: { value: coastTexture },
+      uBg: { value: new THREE.Color('#091619') }, uDeep: { value: new THREE.Color('#081a1e') },
+      uShelf: { value: new THREE.Color('#1f3a3c') }, uLine: { value: new THREE.Color('#cfc9bb') },
+      uCoastUvScale: { value: coastUvScale }, uCoastUvOffset: { value: coastUvOffset }, uHorizonRadius: { value: horizonRadius },
+    },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
-      varying vec2 vUv; uniform float uTime;
+      varying vec2 vUv; uniform float uTime; uniform sampler2D uCoast;
+      uniform vec3 uBg; uniform vec3 uDeep; uniform vec3 uShelf; uniform vec3 uLine;
+      uniform vec2 uCoastUvScale; uniform vec2 uCoastUvOffset; uniform float uHorizonRadius;
+      float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0)),f.x),f.y); }
+      float fbm(vec2 p){ float value=0.0; float amplitude=0.5; for(int octave=0;octave<3;octave++){ value+=noise(p)*amplitude; p*=2.0; amplitude*=0.5; } return value; }
       void main(){
-        vec2 p=vUv*vec2(80.0,60.0);
-        float drift=sin(p.x*0.23+sin(p.y*0.17+uTime*0.035))*0.5+0.5;
-        float contour=sin(p.x*0.9+sin(p.y*0.43)*2.0+uTime*0.018);
-        float shelf=smoothstep(0.965,0.99,abs(contour));
-        float glint=smoothstep(0.965,1.0,sin(p.x*1.8+p.y*0.7+uTime*0.07))*0.025;
-        vec3 deep=mix(vec3(0.018,0.052,0.062),vec3(0.031,0.095,0.105),drift*0.52);
-        vec3 color=deep+vec3(0.09,0.16,0.14)*shelf*0.15+vec3(0.12,0.19,0.16)*glint;
+        vec2 coastUv=(vUv-0.5)*uCoastUvScale+uCoastUvOffset;
+        coastUv.y=1.0-coastUv.y;
+        float d=texture2D(uCoast,coastUv).r;
+        float jitter=(fbm(vUv*34.0)-0.5)*0.010;
+        float dd=d+jitter;
+        float band=fract(dd*38.0);
+        float line=smoothstep(0.93,1.0,band);
+        float major=smoothstep(0.96,1.0,fract(dd*7.6));
+        line=max(line*0.55,major*0.9);
+        line*=smoothstep(0.010,0.045,d)*(1.0-smoothstep(0.58,0.92,d));
+        vec3 color=mix(uShelf,uDeep,smoothstep(0.0,0.62,d));
+        float breath=0.5+0.5*sin(uTime*0.05);
+        color*=0.96+0.06*breath*fbm(vUv*3.2);
+        color+=uLine*line*0.22;
+        color*=1.0+(fbm(vUv*220.0)-0.5)*0.05;
+        float r=length(vUv-0.5);
+        color=mix(color,uBg,smoothstep(uHorizonRadius*0.72,uHorizonRadius,r));
         gl_FragColor=vec4(color,1.0);
       }`,
     depthWrite: false,
@@ -92,6 +144,76 @@ function createParticleMaterial() {
   });
 }
 
+function createLandBorderFogMaterial() {
+  const mask = createLandBorderFogTexture();
+  const regionalMask = createRegionalFogTexture();
+  const fallbackCoastTexture = createLandFallbackCoastTexture();
+  const { scale: coastUvScale, offset: coastUvOffset } = getCoastTextureUvTransform();
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uBorderFogMask: { value: mask },
+      uRegionalFogMask: { value: regionalMask },
+      uCoast: { value: fallbackCoastTexture },
+      uCoastUvScale: { value: coastUvScale },
+      uCoastUvOffset: { value: coastUvOffset },
+      uFogStrength: { value: LAND_BORDER_FOG_PROFILE.strength },
+      uEasternFogStrength: { value: REGIONAL_FOG_PROFILE.easternStrength },
+      uCoastalFogStrength: { value: REGIONAL_FOG_PROFILE.coastalStrength },
+      uFogColor: { value: new THREE.Color('#858b8c') },
+      uCoastalFogColor: { value: new THREE.Color('#647977') },
+    },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; vec4 world=modelMatrix*vec4(position,1.0); gl_Position=projectionMatrix*viewMatrix*world; }',
+    fragmentShader: `
+      varying vec2 vUv; uniform float uTime; uniform float uFogStrength; uniform float uEasternFogStrength; uniform float uCoastalFogStrength;
+      uniform sampler2D uBorderFogMask; uniform sampler2D uRegionalFogMask; uniform sampler2D uCoast;
+      uniform vec2 uCoastUvScale; uniform vec2 uCoastUvOffset; uniform vec3 uFogColor; uniform vec3 uCoastalFogColor;
+      float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0)),f.x),f.y); }
+      void main(){
+        float borderFog=texture2D(uBorderFogMask,vUv).r;
+        vec4 regionalFog=texture2D(uRegionalFogMask,vUv);
+        vec2 drift=vUv*vec2(42.0,32.0)+vec2(uTime*0.021,-uTime*0.016);
+        float cloud=noise(drift*0.62)+noise(drift*1.55+5.0)*0.38;
+        float filaments=noise(drift*3.6+uTime*0.004);
+        float wisps=smoothstep(0.28,0.92,cloud*0.78+filaments*0.22);
+        vec2 coastUv=(vUv-0.5)*uCoastUvScale+uCoastUvOffset;
+        coastUv.y=1.0-coastUv.y;
+        vec2 coastState=texture2D(uCoast,coastUv).rg;
+        float land=smoothstep(0.35,0.65,coastState.g);
+        float sea=1.0-land;
+        float nearShore=1.0-smoothstep(0.008,0.075,coastState.r);
+        float seaCloud=noise(drift*0.28+vec2(11.0,-5.0))+noise(drift*0.68+vec2(4.0,7.0))*0.34;
+        float seaWisps=smoothstep(0.42,0.88,seaCloud*0.78+filaments*0.22);
+        float baseAlpha=borderFog*wisps*uFogStrength;
+        float easternAlpha=regionalFog.r*wisps*uEasternFogStrength;
+        float seaMask=max(regionalFog.g,regionalFog.b)*sea;
+        float seaAlpha=seaMask*seaWisps*uCoastalFogStrength*mix(0.56,1.0,nearShore);
+        float regionalAlpha=easternAlpha+seaAlpha*(1.0-easternAlpha);
+        float alpha=baseAlpha+regionalAlpha*(1.0-baseAlpha);
+        vec3 regionalColor=(uFogColor*easternAlpha+uCoastalFogColor*seaAlpha*(1.0-easternAlpha))/max(regionalAlpha,0.0001);
+        vec3 color=(uFogColor*baseAlpha+regionalColor*regionalAlpha*(1.0-baseAlpha))/max(alpha,0.0001);
+        gl_FragColor=vec4(color,alpha);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+  });
+  return { material, mask, regionalMask, fallbackCoastTexture };
+}
+
+function createWideBoundaryGeometry(points: readonly THREE.Vector3[]) {
+  const geometry = new LineGeometry();
+  geometry.setPositions(points.flatMap((point) => [point.x, point.y, point.z]));
+  return geometry;
+}
+
+function createBoundaryLine(geometry: LineGeometry, material: LineMaterial) {
+  const line = new Line2(geometry, material);
+  line.computeLineDistances();
+  return line;
+}
+
 function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo }: {
   focusKey: string;
   activeRegion: RegionId | null;
@@ -105,13 +227,28 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
   const movement = useRef<{ fromCamera: THREE.Vector3; toCamera: THREE.Vector3; fromTarget: THREE.Vector3; toTarget: THREE.Vector3; elapsed: number } | null>(null);
   const aspect = Math.max(0.5, size.width / Math.max(1, size.height));
   const cameraBounds = getMapCameraBounds(aspect);
+  const focusedFeature = activeRegion ? regionalGeo.features.find((feature) => feature.properties.id === activeRegion) : null;
+  const focusedCoordinates = useMemo(() => {
+    if (!focusedFeature) return [] as [number, number][];
+    const result: [number, number][] = [];
+    const visit = (value: unknown) => {
+      if (!Array.isArray(value)) return;
+      if (typeof value[0] === 'number' && typeof value[1] === 'number') {
+        const [x, y] = toWorld(value[1], value[0]); result.push([x, y]); return;
+      }
+      value.forEach(visit);
+    };
+    visit(focusedFeature.geometry.coordinates);
+    return result;
+  }, [focusedFeature]);
+  const regionFit = useMemo(() => activeRegion ? fitRegionBounds(focusedCoordinates, aspect) : null, [activeRegion, aspect, focusedCoordinates]);
 
   useEffect(() => {
     const targetGeo = selectedRecord?.geo ?? regions.find((region) => region.id === activeRegion)?.mapPosition ?? { lat: 39, lng: 35.8 };
-    const targetPoint = toWorld(targetGeo.lat, targetGeo.lng);
+    const targetPoint = selectedRecord ? toWorld(targetGeo.lat, targetGeo.lng) : regionFit ? [regionFit.centerX, regionFit.centerY] as [number, number] : toWorld(targetGeo.lat, targetGeo.lng);
     const targetHeight = heightAtGeo(targetGeo.lat, targetGeo.lng);
     const destinationTarget = new THREE.Vector3(targetPoint[0], targetPoint[1], targetHeight);
-    const distance = selectedRecord ? 13.5 : activeRegion ? 17 : cameraBounds.overviewDistance;
+    const distance = selectedRecord ? Math.max(10, regionFit?.distance ? Math.min(13.5, regionFit.distance * 0.72) : 13.5) : regionFit?.distance ?? cameraBounds.overviewDistance;
     if (!initialized.current || reducedMotion) {
       camera.position.set(targetPoint[0], targetPoint[1] - distance * 0.18, distance + targetHeight);
       camera.lookAt(destinationTarget);
@@ -132,7 +269,7 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
       elapsed: 0,
     };
     invalidate();
-  }, [camera, focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, invalidate, size.width, size.height, cameraBounds.overviewDistance]);
+  }, [camera, focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, invalidate, size.width, size.height, cameraBounds.overviewDistance, regionFit]);
 
   useFrame((_, delta) => {
     const motion = movement.current;
@@ -148,87 +285,135 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
     else invalidate();
   });
 
-  return <MapControls ref={controls} makeDefault enableRotate={false} enableDamping dampingFactor={0.09} minDistance={9} maxDistance={cameraBounds.maxDistance} screenSpacePanning />;
+  return <MapControls ref={controls} makeDefault enableRotate={false} enableDamping dampingFactor={0.09} enablePan={activeRegion === null} enableZoom={activeRegion === null} minDistance={9} maxDistance={Math.max(cameraBounds.maxDistance, regionFit?.distance ?? 0)} screenSpacePanning />;
 }
 
-interface PinGroup {
-  key: string;
-  records: FolklorRecord[];
+interface PositionedMapPin extends MapPin {
   position: [number, number];
+  origin: [number, number];
   latitude: number;
   longitude: number;
 }
 
-export function buildPins(records: readonly FolklorRecord[], activeRegion: RegionId | null): PinGroup[] {
+export function buildPins(records: readonly FolklorRecord[], activeRegion: RegionId | null): PositionedMapPin[] {
   if (!activeRegion) return [];
-  const groups = new Map<string, PinGroup>();
-  for (const record of records.filter((entry) => entry.region === activeRegion)) {
-    const key = `${record.geo.lat.toFixed(2)}:${record.geo.lng.toFixed(2)}`;
-    const group = groups.get(key);
-    if (group) group.records.push(record);
-    else groups.set(key, {
-      key,
-      records: [record],
-      position: toWorld(record.geo.lat, record.geo.lng),
-      latitude: record.geo.lat,
-      longitude: record.geo.lng,
-    });
-  }
-  return [...groups.values()];
+  const pins = buildMapPins(records).filter((pin) => pin.region === activeRegion);
+  const fanoutOffsets = getPinFanoutOffsets(pins);
+  return pins.map((pin) => {
+    const origin = toWorld(pin.anchor.lat, pin.anchor.lng);
+    const fanout = fanoutOffsets.get(pin.id) ?? { x: 0, y: 0 };
+    const position: [number, number] = [origin[0] + fanout.x, origin[1] + fanout.y];
+    const [latitude, longitude] = toGeo(position[0], position[1]);
+    return {
+      ...pin,
+      origin,
+      position,
+      latitude,
+      longitude,
+    };
+  });
 }
 
-function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, discoveredIds, matchingRecordIds, motifSelected, onSelectRecord }: {
-  pin: PinGroup;
+function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, matchingRecordIds, motifSelected, onSelectPin }: {
+  pin: PositionedMapPin;
   staggerIndex: number;
   animateIn: boolean;
   selectedRecordId: string | null;
-  discoveredIds: readonly string[];
   matchingRecordIds: ReadonlySet<string>;
   motifSelected: boolean;
-  onSelectRecord: (record: FolklorRecord) => void;
+  onSelectPin?: (pin: MapPin) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const firstRecord = pin.records[0];
   if (!firstRecord) return null;
   const isSelected = pin.records.some((record) => record.id === selectedRecordId);
   const isLowConfidence = pin.records.every((record) => record.lowConfidence || record.confidence === 'Düşük');
-  const isDiscovered = pin.records.every((record) => discoveredIds.includes(record.id));
   const isMotifMatch = pin.records.some((record) => matchingRecordIds.has(record.id));
-  const accessibleNames = pin.records.map((record) => record.name).join(', ');
+  const accessibleNames = pin.name;
   const stagger = `${Math.min(staggerIndex, 32) * 28}ms`;
 
   return (
       <div className="record-pin-wrap">
         <button
-          className={`record-pin ${pin.records.length > 1 ? 'is-cluster' : ''} ${isSelected ? 'is-selected' : ''} ${isLowConfidence ? 'is-low-confidence' : ''} ${isDiscovered ? 'is-discovered' : ''} ${motifSelected ? (isMotifMatch ? 'is-motif-match' : 'is-motif-muted') : ''} ${pin.records.length > 1 ? '' : 'has-rollover'} ${animateIn ? 'intro-enter' : ''}`}
+          type="button"
+          className={`record-pin ${onSelectPin ? '' : 'is-pending'} ${pin.records.length > 1 ? 'is-cluster' : ''} ${isSelected ? 'is-selected' : ''} ${isLowConfidence ? 'is-low-confidence' : ''} ${motifSelected ? (isMotifMatch ? 'is-motif-match' : 'is-motif-muted') : ''} ${animateIn ? 'intro-enter' : ''}`}
           style={{ '--intro-delay': stagger } as CSSProperties}
-          onClick={() => pin.records.length > 1 ? setExpanded((value) => !value) : onSelectRecord(firstRecord)}
-          aria-label={pin.records.length > 1 ? `Kayıt kümesini aç: ${accessibleNames}` : accessibleNames}
-          aria-expanded={pin.records.length > 1 ? expanded : undefined}
+          onClick={onSelectPin ? () => onSelectPin(pin) : undefined}
+          aria-disabled={onSelectPin ? undefined : 'true'}
+          aria-label={`Hikâye pini: ${accessibleNames}`}
+          data-record-id={pin.id}
           data-motif-match={motifSelected ? isMotifMatch : undefined}
           title={accessibleNames}
         >
-          <span />{pin.records.length > 1 && <small>{pin.records.length}</small>}
+          <span />
         </button>
-        {pin.records.length === 1 && <div className="pin-rollover" role="tooltip">
-          <strong>{firstRecord.name}</strong>
-          <span>{firstRecord.narrativeType}</span>
-          <small>{firstRecord.confidence} güven · {firstRecord.geo.label}</small>
-        </div>}
-        {expanded && pin.records.length > 1 && (
-          <div className="pin-record-menu" role="group" aria-label="Bu konumdaki folklor kayıtları">
-            <span className="pin-menu-kicker">BU KONUMDA · {pin.records.length}</span>
-            {pin.records.map((record) => <button key={record.id} onClick={() => { setExpanded(false); onSelectRecord(record); }}>{record.name}<small>{record.lowConfidence || record.confidence === 'Düşük' ? 'Düşük güven' : record.confidence}</small></button>)}
-          </div>
-        )}
+        <div className="pin-rollover" role="tooltip">
+          <strong>{pin.name}</strong>
+          <small>{firstRecord.geo.label}</small>
+        </div>
       </div>
   );
 }
 
-function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, discoveredIds, onSelectRegion, onSelectRecord, reducedMotion, introReveal, overlayTarget }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement } }) {
-  const { camera, gl } = useThree();
+function TerrainHtmlAnchor({ position, baseHeight, offset, revealProgress, portal, zIndexRange, children }: {
+  position: [number, number];
+  baseHeight: number;
+  offset: number;
+  revealProgress: { current: number };
+  portal: { current: HTMLDivElement };
+  zIndexRange: [number, number];
+  children: ReactNode;
+}) {
+  const anchor = useRef<THREE.Group>(null);
+  const [x, y] = position;
+  useFrame(() => {
+    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current);
+  });
+
+  return (
+    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current)]}>
+      <Html center position={[0, 0, 0]} portal={portal} zIndexRange={zIndexRange} style={{ pointerEvents: 'auto' }}>
+        {children}
+      </Html>
+    </group>
+  );
+}
+
+function TerrainFanoutLeader({ origin, destination, baseHeight, revealProgress }: {
+  origin: [number, number];
+  destination: [number, number];
+  baseHeight: number;
+  revealProgress: { current: number };
+}) {
+  const anchor = useRef<THREE.Group>(null);
+  const [x, y] = destination;
+  useFrame(() => {
+    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current);
+  });
+
+  return (
+    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current)]}>
+      <Line
+        points={[new THREE.Vector3(origin[0] - x, origin[1] - y, 0), new THREE.Vector3(0, 0, 0)]}
+        color="#c8b27a"
+        lineWidth={1}
+        transparent
+        opacity={0.68}
+      />
+    </group>
+  );
+}
+
+function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement } }) {
+  const { camera, gl, scene, size } = useThree();
   const [heightSampler, setHeightSampler] = useState<TerrainHeightSampler | null>(null);
+  const readySent = useRef(false);
   const onHeightSamplerReady = useCallback((sampler: TerrainHeightSampler | null) => setHeightSampler(() => sampler), []);
+  useEffect(() => {
+    if (!heightSampler || readySent.current) return;
+    gl.compile(scene, camera);
+    readySent.current = true;
+    onReady();
+  }, [heightSampler, gl, scene, camera, onReady]);
   const heightAtGeo = useCallback((lat: number, lng: number) => {
     if (heightSampler) return heightSampler(lat, lng);
     const [x, y] = toWorld(lat, lng);
@@ -237,36 +422,47 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, disco
   const borders = useMemo(() => createTurkeyBorderGeometries(heightAtGeo), [heightAtGeo]);
   const regionBoundaries = useMemo(() => createRegionBoundaryPaths(heightAtGeo), [heightAtGeo]);
   const regionGlowGeometries = useMemo(() => createRegionGlowGeometries(heightAtGeo), [heightAtGeo]);
-  const regionBoundaryGeometries = useMemo(() => regionBoundaries.map((boundary) => new THREE.BufferGeometry().setFromPoints(boundary.points)), [regionBoundaries]);
-  const activeBoundaryGeometries = useMemo(() => regionBoundaries.map((boundary) => new THREE.BufferGeometry().setFromPoints(boundary.points)), [regionBoundaries]);
+  const regionBoundaryGeometries = useMemo(() => regionBoundaries.map((boundary) => createWideBoundaryGeometry(boundary.points)), [regionBoundaries]);
+  const activeBoundaryGeometries = useMemo(() => regionBoundaries.map((boundary) => createWideBoundaryGeometry(boundary.points)), [regionBoundaries]);
   const coastLines = useMemo(() => borders.map((geometry) => new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: '#d8c18c', transparent: true, opacity: 0.88 }))), [borders]);
-  const regionLines = useMemo(() => regionBoundaries.map((_boundary, index) => new THREE.Line(regionBoundaryGeometries[index]!, new THREE.LineBasicMaterial({ color: '#d2bc83', transparent: true, opacity: 0.86, depthWrite: false }))), [regionBoundaries, regionBoundaryGeometries]);
-  const activeRegionLines = useMemo(() => regionBoundaries.map((_boundary, index) => new THREE.Line(activeBoundaryGeometries[index]!, new THREE.LineBasicMaterial({ color: '#fff0c0', transparent: true, opacity: 0, depthWrite: false }))), [regionBoundaries, activeBoundaryGeometries]);
+  const regionLines = useMemo(() => regionBoundaryGeometries.map((geometry) => createBoundaryLine(geometry, new LineMaterial({ color: '#b9aa80', transparent: true, opacity: 0.52, linewidth: 1.2, depthWrite: false }))), [regionBoundaryGeometries]);
+  const activeRegionLines = useMemo(() => activeBoundaryGeometries.map((geometry) => createBoundaryLine(geometry, new LineMaterial({ color: '#fff0c0', transparent: true, opacity: 0, linewidth: 3.2, depthWrite: false }))), [activeBoundaryGeometries]);
   const regionGlowMeshes = useMemo(() => regionGlowGeometries.map(({ geometry }) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#e8d5a8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))), [regionGlowGeometries]);
-  const lakes = useMemo(createLakeSurfaces, []);
+  const dimRegionMeshes = useMemo(() => regionGlowGeometries.map(({ geometry }) => new THREE.Mesh(geometry.clone(), new THREE.MeshBasicMaterial({ color: '#020709', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }))), [regionGlowGeometries]);
   const rivers = useMemo(() => createRiverPaths(heightAtGeo), [heightAtGeo]);
   const particles = useMemo(() => createAmbientParticleGeometry(heightAtGeo), [heightAtGeo]);
   const ambient = getAmbientLayerState(reducedMotion);
-  const waterMaterial = useMemo(createWaterMaterial, []);
+  const [coastTexture, setCoastTexture] = useState<THREE.DataTexture | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let loadedTexture: THREE.DataTexture | null = null;
+    void loadCoastDistanceTexture().then((texture) => {
+      loadedTexture = texture;
+      if (cancelled) texture.dispose();
+      else setCoastTexture(texture);
+    }).catch((error: unknown) => {
+      if (!cancelled) console.error('Could not prepare the coast engraving texture.', error);
+    });
+    return () => {
+      cancelled = true;
+      loadedTexture?.dispose();
+    };
+  }, []);
+  const waterMaterial = useMemo(() => coastTexture ? createWaterMaterial(coastTexture) : null, [coastTexture]);
   const cloudMaterial = useMemo(createCloudShadowMaterial, []);
   const particleMaterial = useMemo(createParticleMaterial, []);
+  const landBorderFog = useMemo(createLandBorderFogMaterial, []);
+  const landBorderFogMaterial = landBorderFog.material;
+  useEffect(() => {
+    landBorderFogMaterial.uniforms['uCoast']!.value = coastTexture ?? landBorderFog.fallbackCoastTexture;
+  }, [coastTexture, landBorderFog.fallbackCoastTexture, landBorderFogMaterial]);
   const revealProgress = useRef(reducedMotion || !introReveal ? 1 : 0);
   const boundaryProgress = useRef(new Float32Array(activeBoundaryGeometries.length));
-  const overlayElements = useRef(new Map<string, HTMLDivElement>());
-  const overlayVector = useRef(new THREE.Vector3());
+  const highlightProgress = useRef(new Float32Array(activeBoundaryGeometries.length));
+  const dimProgress = useRef(new Float32Array(activeBoundaryGeometries.length));
   const [hoveredRegion, setHoveredRegion] = useState<string | null>(null);
   const pins = useMemo(() => buildPins(records, activeRegion), [records, activeRegion]);
   const matchingRecordIds = useMemo(() => new Set(findMotifRecords(records, motifFilter).map((record) => record.id)), [motifFilter, records]);
-  const overlayAnchors = useMemo(() => [
-    ...regions.map((region) => {
-      const [x, y] = toWorld(region.mapPosition.lat, region.mapPosition.lng);
-      return { key: `region-${region.id}`, kind: 'region' as const, regionId: region.id, x, y, baseHeight: heightAtGeo(region.mapPosition.lat, region.mapPosition.lng), offset: 0.31 };
-    }),
-    ...pins.map((pin) => {
-      const [x, y] = pin.position;
-      return { key: `pin-${pin.key}`, kind: 'pin' as const, regionId: null, x, y, baseHeight: heightAtGeo(pin.latitude, pin.longitude), offset: 0.19 };
-    }),
-  ], [heightAtGeo, pins]);
   const selectedRecord = records.find((record) => record.id === selectedRecordId);
   const focusKey = `${activeRegion ?? 'overview'}:${selectedRecordId ?? ''}`;
   const leyLineGeometry = useMemo(() => {
@@ -284,34 +480,25 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, disco
   }, [heightAtGeo, records, motifFilter]);
 
   useEffect(() => { revealProgress.current = reducedMotion || !introReveal ? 1 : 0; }, [introReveal, reducedMotion]);
+  useEffect(() => { boundaryProgress.current.fill(0); }, [activeRegion]);
   useEffect(() => () => {
     borders.forEach((geometry) => geometry.dispose());
     regionBoundaryGeometries.forEach((geometry) => geometry.dispose()); activeBoundaryGeometries.forEach((geometry) => geometry.dispose());
     coastLines.forEach((line) => line.material.dispose()); regionLines.forEach((line) => line.material.dispose()); activeRegionLines.forEach((line) => line.material.dispose());
     regionGlowMeshes.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); });
-    lakes.forEach((lake) => lake.geometry.dispose()); particles.dispose(); waterMaterial.dispose(); cloudMaterial.dispose(); particleMaterial.dispose(); leyLineGeometry?.dispose();
-  }, [borders, regionBoundaryGeometries, activeBoundaryGeometries, coastLines, regionLines, activeRegionLines, regionGlowMeshes, lakes, particles, waterMaterial, cloudMaterial, particleMaterial, leyLineGeometry]);
+    dimRegionMeshes.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); });
+    particles.dispose(); waterMaterial?.dispose(); cloudMaterial.dispose(); particleMaterial.dispose(); landBorderFogMaterial.dispose(); landBorderFog.mask.dispose(); landBorderFog.regionalMask.dispose(); landBorderFog.fallbackCoastTexture.dispose(); leyLineGeometry?.dispose();
+  }, [borders, regionBoundaryGeometries, activeBoundaryGeometries, coastLines, regionLines, activeRegionLines, regionGlowMeshes, dimRegionMeshes, particles, waterMaterial, cloudMaterial, particleMaterial, landBorderFog, landBorderFogMaterial, leyLineGeometry]);
 
   useFrame((state, delta) => {
     const time = state.clock.elapsedTime;
-    if (ambient.water) waterMaterial.uniforms['uTime']!.value = time;
+    if (waterMaterial) waterMaterial.uniforms['uTime']!.value = ambient.water && !reducedMotion ? time : 0;
     if (ambient.cloudShadows) cloudMaterial.uniforms['uTime']!.value = time;
     if (ambient.particles) particleMaterial.uniforms['uTime']!.value = time;
+    landBorderFogMaterial.uniforms['uTime']!.value = ambient.fog && !reducedMotion ? time : 0;
     if (!reducedMotion && introReveal) revealProgress.current = Math.min(1, revealProgress.current + delta / 2.6);
     else revealProgress.current = 1;
     const progress = revealProgress.current;
-    const canvasRect = gl.domElement.getBoundingClientRect();
-    const overlayRect = overlayTarget.current.getBoundingClientRect();
-    for (const anchor of overlayAnchors) {
-      const element = overlayElements.current.get(anchor.key);
-      if (!element) continue;
-      const point = overlayVector.current.set(anchor.x, anchor.y, anchor.baseHeight * progress + anchor.offset).project(camera);
-      const visibleAtZoom = anchor.kind === 'region' ? camera.position.z >= 15 || activeRegion === null : activeRegion !== null;
-      const onScreen = point.z >= -1 && point.z <= 1 && point.x >= -1.12 && point.x <= 1.12 && point.y >= -1.12 && point.y <= 1.12;
-      element.style.display = visibleAtZoom && onScreen ? 'block' : 'none';
-      const screenPoint = projectNdcToOverlay(point.x, point.y, canvasRect, overlayRect);
-      element.style.transform = `translate3d(${screenPoint.x}px,${screenPoint.y}px,0) translate(-50%,-50%)`;
-    }
     for (const geometry of borders) geometry.setDrawRange(0, Math.max(0, Math.floor((geometry.getAttribute('position')?.count ?? 0) * progress)));
     const strokeWidth = clampBoundaryLineWidth(camera.position.length());
     for (let index = 0; index < regionBoundaries.length; index += 1) {
@@ -320,29 +507,40 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, disco
       if (!boundary || !activeGeometry) continue;
       const focused = boundary.regionId === activeRegion || boundary.regionId === hoveredRegion;
       const previous = boundaryProgress.current[index] ?? 0;
-      const next = ambient.boundaryPulse ? THREE.MathUtils.damp(previous, focused ? 1 : 0, 3.2, delta) : (focused ? 1 : 0);
+      const next = ambient.boundaryPulse ? THREE.MathUtils.damp(previous, focused ? 1 : 0, 1.9, delta) : (focused ? 1 : 0);
       boundaryProgress.current[index] = next;
-      const activeVertexCount = activeGeometry.getAttribute('position')?.count ?? 0;
+      const activeVertexCount = activeGeometry.getAttribute('instanceStart')?.count ?? 0;
       activeGeometry.setDrawRange(0, Math.floor(activeVertexCount * next));
       const baseGeometry = regionBoundaryGeometries[index];
-      const baseVertexCount = baseGeometry?.getAttribute('position')?.count ?? 0;
+      const baseVertexCount = baseGeometry?.getAttribute('instanceStart')?.count ?? 0;
       baseGeometry?.setDrawRange(0, Math.floor(baseVertexCount * progress));
       const activeLine = activeRegionLines[index];
       if (activeLine) {
-        const material = activeLine.material as THREE.LineBasicMaterial;
-        material.opacity = focused ? 0.96 + (ambient.boundaryPulse ? Math.sin(time * 1.1) * 0.04 : 0) : 0;
-        material.linewidth = strokeWidth;
+        const material = activeLine.material as LineMaterial;
+        material.opacity = next * (0.88 + (ambient.boundaryPulse ? Math.sin(time * 0.45) * 0.025 : 0));
+        material.linewidth = strokeWidth * 1.65;
+        material.resolution.set(size.width, size.height);
       }
       const baseLine = regionLines[index];
-      if (baseLine) (baseLine.material as THREE.LineBasicMaterial).linewidth = strokeWidth;
+      if (baseLine) (baseLine.material as LineMaterial).resolution.set(size.width, size.height);
     }
     for (let index = 0; index < regionGlowMeshes.length; index += 1) {
       const mesh = regionGlowMeshes[index];
       const geometry = regionGlowGeometries[index];
       if (!mesh || !geometry) continue;
       const focused = geometry.regionId === activeRegion || geometry.regionId === hoveredRegion;
-      mesh.visible = focused;
-      (mesh.material as THREE.MeshBasicMaterial).opacity = focused ? (reducedMotion ? 0.16 : 0.12 + 0.035 * Math.sin(time * 0.55 + index * 0.8)) : 0;
+      const highlight = THREE.MathUtils.damp(highlightProgress.current[index] ?? 0, focused ? 1 : 0, 1.65, delta);
+      const dimmed = activeRegion !== null || hoveredRegion !== null;
+      const dim = THREE.MathUtils.damp(dimProgress.current[index] ?? 0, dimmed && !focused ? 1 : 0, 1.45, delta);
+      highlightProgress.current[index] = highlight;
+      dimProgress.current[index] = dim;
+      mesh.visible = true;
+      (mesh.material as THREE.MeshBasicMaterial).opacity = highlight * (reducedMotion ? 0.17 : 0.16 + 0.015 * Math.sin(time * 0.28 + index * 0.8));
+      const dimMesh = dimRegionMeshes[index];
+      if (dimMesh) {
+        dimMesh.visible = dim > 0.006;
+        (dimMesh.material as THREE.MeshBasicMaterial).opacity = dim * 0.28;
+      }
     }
   });
 
@@ -352,49 +550,77 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, disco
       <ambientLight intensity={2.1} color="#c7d6c4" />
       <directionalLight position={[-5, 7, 11]} intensity={3.1} color="#d7bb7d" />
       <pointLight position={[5, -3, 5]} intensity={1.6} color="#317f7e" />
-      <mesh position={[0, 0, -0.7]}>
+      {waterMaterial && <mesh position={[0, 0, -0.7]}>
         <planeGeometry args={[80, 60]} />
         <primitive object={waterMaterial} attach="material" />
-      </mesh>
+      </mesh>}
       {ambient.cloudShadows && <mesh position={[0, 0, 1.08]}>
         <planeGeometry args={[80, 60]} />
         <primitive object={cloudMaterial} attach="material" />
       </mesh>}
+      <mesh position={[0, 0, 0.98]}>
+        <planeGeometry args={[80, 60]} />
+        <primitive object={landBorderFogMaterial} attach="material" />
+      </mesh>
       <Suspense fallback={null}>
         <TerrainFromTextures revealProgress={revealProgress} onHeightSamplerReady={onHeightSamplerReady} />
       </Suspense>
       <group>
-        {regionGlowMeshes.map((mesh, index) => <primitive key={`region-glow-${index}`} object={mesh} />)}
+        {regionGlowMeshes.map((mesh, index) => <primitive
+          key={`region-glow-${index}`}
+          object={mesh}
+          onClick={(event: ThreeEvent<MouseEvent>) => {
+            event.stopPropagation();
+            const region = regions.find((candidate) => candidate.id === regionGlowGeometries[index]?.regionId);
+            if (region) onSelectRegion(region.id);
+          }}
+          onPointerOver={(event: ThreeEvent<PointerEvent>) => { event.stopPropagation(); setHoveredRegion(regionGlowGeometries[index]?.regionId ?? null); }}
+          onPointerOut={() => setHoveredRegion(null)}
+        />)}
+        {dimRegionMeshes.map((mesh, index) => <primitive key={`region-dim-${index}`} object={mesh} />)}
         {coastLines.map((line, index) => <primitive key={`coast-${index}`} object={line} />)}
         {regionLines.map((line, index) => <primitive key={`region-boundary-${index}`} object={line} />)}
         {activeRegionLines.map((line, index) => <primitive key={`region-highlight-${index}`} object={line} />)}
-        {lakes.map((lake) => <group key={lake.id}>
-          <mesh geometry={lake.geometry}><meshStandardMaterial color={lake.color} emissive={lake.id === 'tuz' ? '#645438' : '#153b3b'} emissiveIntensity={lake.id === 'tuz' ? 0.12 : 0.1} roughness={0.34} metalness={0.14} /></mesh>
-          <Line points={lake.shoreline} color={lake.id === 'tuz' ? '#e0d1a8' : '#9dc1b8'} lineWidth={1.25} transparent opacity={0.68} />
-        </group>)}
         {rivers.map((river) => <Line key={river.id} points={river.points} color="#8bb7b2" lineWidth={1.35} transparent opacity={0.72} />)}
         {ambient.particles && <points geometry={particles} material={particleMaterial} frustumCulled={false} />}
       </group>
 
-      <Html fullscreen portal={overlayTarget} zIndexRange={[80, 10]} style={{ pointerEvents: 'none' }}>
-        <div className="map-entity-overlay">
-          {regions.map((region, index) => <div key={region.id} className="map-overlay-anchor" ref={(element) => {
-            const key = `region-${region.id}`;
-            if (element) overlayElements.current.set(key, element); else overlayElements.current.delete(key);
-          }}>
-            <button className={`map-crest ${activeRegion === region.id ? 'is-active' : ''} ${introReveal ? 'intro-enter' : ''}`} style={{ '--crest-color': region.color, '--intro-delay': `${index * 125}ms` } as CSSProperties} onPointerEnter={() => setHoveredRegion(region.id)} onPointerLeave={() => setHoveredRegion(null)} onFocus={() => setHoveredRegion(region.id)} onBlur={() => setHoveredRegion(null)} onClick={() => onSelectRegion(region.id)} aria-label={`Bölgeye odaklan: ${region.name}`} title={region.subtitle}>
-              <span className="crest-sigil" aria-hidden="true">{['✦', '⌘', '☼', '◇', '〰', '✣', '◉'][index]}</span>
-              <span className="crest-caption">{region.shortName}</span>
-            </button>
-          </div>)}
-          {pins.map((pin, index) => <div key={`${activeRegion}:${pin.key}`} className="map-overlay-anchor" ref={(element) => {
-            const key = `pin-${pin.key}`;
-            if (element) overlayElements.current.set(key, element); else overlayElements.current.delete(key);
-          }}>
-            <RecordPin pin={pin} staggerIndex={index} animateIn selectedRecordId={selectedRecordId} discoveredIds={discoveredIds} matchingRecordIds={matchingRecordIds} motifSelected={motifFilter !== null} onSelectRecord={onSelectRecord} />
-          </div>)}
-        </div>
-      </Html>
+      {activeRegion === null && regions.map((region, index) => {
+        const [x, y] = toWorld(region.mapPosition.lat, region.mapPosition.lng);
+        return <TerrainHtmlAnchor
+          key={`region-${region.id}`}
+          position={[x, y]}
+          baseHeight={heightAtGeo(region.mapPosition.lat, region.mapPosition.lng)}
+          offset={0.31}
+          revealProgress={revealProgress}
+          portal={overlayTarget}
+          zIndexRange={[80, 10]}
+        >
+          <button className={`map-crest ${introReveal ? 'intro-enter' : ''}`} data-region-id={region.id} style={{ '--crest-color': region.color, '--intro-delay': `${index * 125}ms` } as CSSProperties} onPointerEnter={() => setHoveredRegion(region.id)} onPointerLeave={() => setHoveredRegion(null)} onFocus={() => setHoveredRegion(region.id)} onBlur={() => setHoveredRegion(null)} onClick={() => onSelectRegion(region.id)} aria-label={`Bölgeye odaklan: ${region.name}`} title={region.subtitle}>
+            <span className="crest-sigil" aria-hidden="true">{['✦', '⌘', '☼', '◇', '〰', '✣', '◉'][index]}</span>
+            <span className="crest-caption">{region.shortName}</span>
+          </button>
+        </TerrainHtmlAnchor>;
+      })}
+      {pins.map((pin, index) => {
+        const [x, y] = pin.position;
+        const [originX, originY] = pin.origin;
+        const baseHeight = heightAtGeo(pin.latitude, pin.longitude);
+        const hasFanout = Math.hypot(x - originX, y - originY) > 0.01;
+        return <Fragment key={`${activeRegion}:${pin.id}`}>
+          {hasFanout && <TerrainFanoutLeader origin={[originX, originY]} destination={[x, y]} baseHeight={baseHeight} revealProgress={revealProgress} />}
+          <TerrainHtmlAnchor
+            position={[x, y]}
+            baseHeight={baseHeight}
+            offset={0.19}
+            revealProgress={revealProgress}
+            portal={overlayTarget}
+            zIndexRange={[90, 20]}
+          >
+            <RecordPin pin={pin} staggerIndex={index} animateIn selectedRecordId={selectedRecordId} matchingRecordIds={matchingRecordIds} motifSelected={motifFilter !== null} onSelectPin={onSelectPin} />
+          </TerrainHtmlAnchor>
+        </Fragment>;
+      })}
 
       {leyLineGeometry && <lineSegments geometry={leyLineGeometry}><lineBasicMaterial color="#d0b372" transparent opacity={0.54} /></lineSegments>}
       <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} />
@@ -402,10 +628,37 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, disco
   );
 }
 
+export function AtlasMapFallback({ records, activeRegion, onSelectRegion, onSelectPin, onReady, onMapUnavailable }: Pick<AtlasMapProps, 'records' | 'activeRegion' | 'onSelectRegion' | 'onSelectPin' | 'onReady' | 'onMapUnavailable'>) {
+  const pins = useMemo(() => buildPins(records, activeRegion), [activeRegion, records]);
+  useEffect(() => {
+    onMapUnavailable?.();
+    onReady();
+  }, [onMapUnavailable, onReady]);
+
+  return (
+    <div className="map-fallback" role="region" aria-label="Harita yedek görünümü">
+      <span className="fallback-mark" aria-hidden="true">✦</span>
+      <strong>3D harita görünümü kullanılamıyor</strong>
+      <p>Bölge ve hikâyeleri listeden açabilirsiniz.</p>
+      {!activeRegion ? (
+        <div className="map-fallback__list" aria-label="Anadolu bölgeleri">
+          {regions.map((region) => <button className="map-fallback__item" data-region-id={region.id} key={region.id} type="button" onClick={() => onSelectRegion(region.id)}>{region.name}<small>Bölgeyi aç</small></button>)}
+        </div>
+      ) : (
+        <div className="map-fallback__list" aria-label={`${regions.find((region) => region.id === activeRegion)?.name ?? activeRegion} hikâyeleri`}>
+          {pins.map((pin) => <button className="map-fallback__item" key={pin.id} type="button" onClick={() => onSelectPin?.(pin)} aria-label={`Hikâye pini: ${pin.name}`}>
+            {pin.name}<small>{pin.records[0]?.geo.label ?? 'Bölge'}</small>
+          </button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface ErrorBoundaryState { hasError: boolean }
 
-export class WebGLErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
-  constructor(props: { children: ReactNode }) {
+export class WebGLErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, ErrorBoundaryState> {
+  constructor(props: { children: ReactNode; fallback?: ReactNode }) {
     super(props);
     this.state = { hasError: false };
   }
@@ -415,7 +668,7 @@ export class WebGLErrorBoundary extends Component<{ children: ReactNode }, Error
     console.error('3D harita görünümü hatası:', error, info.componentStack);
   }
   override render() {
-    if (this.state.hasError) return <div className="map-fallback"><span className="fallback-mark">✦</span><strong>Harita görünümü açılamadı</strong><p>Kayıt defteri ve bölge listesi kullanıma açık.</p></div>;
+    if (this.state.hasError) return this.props.fallback ?? <div className="map-fallback"><span className="fallback-mark">✦</span><strong>Harita görünümü açılamadı</strong><p>Kayıt defteri ve bölge listesi kullanıma açık.</p></div>;
     return this.props.children;
   }
 }
@@ -424,10 +677,10 @@ export function AtlasMap(props: AtlasMapProps) {
   const reducedMotion = useReducedMotion() ?? false;
   const overlayTarget = useRef<HTMLDivElement>(null!);
   return (
-    <WebGLErrorBoundary>
+    <WebGLErrorBoundary fallback={<AtlasMapFallback {...props} />}>
       <>
         <div ref={overlayTarget} className="map-html-target" />
-        <Canvas className="atlas-canvas" fallback={<div className="map-fallback"><span className="fallback-mark">✦</span><strong>3D görünüm kullanılamıyor</strong><p>Harita görünümü kullanılamıyor.</p></div>} frameloop={props.enabled ? (reducedMotion ? 'demand' : 'always') : 'demand'} dpr={[1, 1.5]} camera={{ position: [0, 0, 21], fov: 34, near: 0.1, far: 100 }} gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}>
+        <Canvas className="atlas-canvas" fallback={<AtlasMapFallback {...props} />} frameloop={props.enabled ? (reducedMotion ? 'demand' : 'always') : 'demand'} dpr={[1, 1.5]} camera={{ position: [0, 0, 21], fov: 34, near: 0.1, far: 100 }} gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}>
           <ReliefMap {...props} reducedMotion={reducedMotion} overlayTarget={overlayTarget} />
         </Canvas>
       </>

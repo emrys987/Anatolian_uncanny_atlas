@@ -162,6 +162,7 @@ export function createRegionBoundaryPaths(heightAtGeo?: (lat: number, lng: numbe
 }
 export interface RegionGlowGeometry { regionId: string; geometry: THREE.BufferGeometry }
 export function createRegionGlowGeometries(heightAtGeo?: (lat: number, lng: number) => number): RegionGlowGeometry[] {
+  const tessellator = new TessellateModifier(0.28, 6);
   return regionFeatures.flatMap((feature) => {
     const regionPolygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
     const clipped = polygonClipping.intersection(regionPolygons, countryPolygons);
@@ -181,7 +182,9 @@ export function createRegionGlowGeometries(heightAtGeo?: (lat: number, lng: numb
         hole.closePath();
         shape.holes.push(hole);
       });
-      const result = new THREE.ShapeGeometry(shape);
+      const source = new THREE.ShapeGeometry(shape);
+      const result = tessellator.modify(source);
+      source.dispose();
       const positions = result.getAttribute('position');
       for (let index = 0; index < positions.count; index += 1) {
         const x = positions.getX(index); const y = positions.getY(index);

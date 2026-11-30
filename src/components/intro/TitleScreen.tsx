@@ -2,19 +2,21 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 interface TitleScreenProps {
+  ready: boolean;
+  mapUnavailable?: boolean;
   onReveal: () => void;
   onComplete: () => void;
 }
 
-export function TitleScreen({ onReveal, onComplete }: TitleScreenProps) {
+export function TitleScreen({ ready, mapUnavailable = false, onReveal, onComplete }: TitleScreenProps) {
   const reducedMotion = useReducedMotion() ?? false;
   const startButton = useRef<HTMLButtonElement>(null);
   const didStart = useRef(false);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    startButton.current?.focus();
-  }, []);
+    if (ready) startButton.current?.focus();
+  }, [ready]);
 
   useEffect(() => {
     if (!leaving || reducedMotion) return;
@@ -23,7 +25,7 @@ export function TitleScreen({ onReveal, onComplete }: TitleScreenProps) {
   }, [leaving, onComplete, reducedMotion]);
 
   const begin = useCallback(() => {
-    if (didStart.current) return;
+    if (didStart.current || !ready) return;
     didStart.current = true;
     onReveal();
     if (reducedMotion) {
@@ -31,7 +33,7 @@ export function TitleScreen({ onReveal, onComplete }: TitleScreenProps) {
       return;
     }
     setLeaving(true);
-  }, [onComplete, onReveal, reducedMotion]);
+  }, [onComplete, onReveal, ready, reducedMotion]);
 
   const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return;
@@ -57,9 +59,10 @@ export function TitleScreen({ onReveal, onComplete }: TitleScreenProps) {
         <div className="title-screen-ornament" aria-hidden="true"><span /><i>✦</i><span /></div>
       </div>
       <div className="title-screen-action">
-        <button ref={startButton} className="title-screen-button" type="button" onClick={begin}>
-          Keşfe Başla
+        <button ref={startButton} className="title-screen-button" type="button" onClick={begin} disabled={!ready} aria-describedby="map-load-status">
+          {ready ? 'Keşfe Başla' : 'Harita Yükleniyor'}
         </button>
+        <p id="map-load-status" className="title-screen-load-status" role="status">{ready ? (mapUnavailable ? '3D görünüm açılamadı · Bölge listesi hazır' : 'Harita hazır') : 'Harita ve arazi dokuları hazırlanıyor…'}</p>
       </div>
     </motion.div>
   );

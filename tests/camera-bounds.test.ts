@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getMapCameraBounds } from '../src/map/camera-bounds';
+import { fitRegionBounds, getMapCameraBounds } from '../src/map/camera-bounds';
 
 describe('map camera bounds', () => {
   it('caps zooming out at 30 units on wide viewports', () => {
@@ -19,5 +19,12 @@ describe('map camera bounds', () => {
       const bounds = getMapCameraBounds(aspect);
       expect(bounds.maxDistance).toBeGreaterThanOrEqual(bounds.overviewDistance);
     }
+  });
+
+  it('fits the complete regional boundary and centers its bounds', () => {
+    const fit = fitRegionBounds([[-3, -1], [5, -1], [5, 3], [-3, 3]], 1.5);
+    expect(fit.centerX).toBe(1);
+    expect(fit.centerY).toBe(1);
+    expect(fit.distance).toBeGreaterThan(7);
   });
 });

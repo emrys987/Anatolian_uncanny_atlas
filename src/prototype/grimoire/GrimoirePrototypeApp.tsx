@@ -1,90 +1,91 @@
-import { useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { ManuscriptOrnament } from './art/ornaments';
-import { regions } from '../../data/regions';
-import type { RegionId } from '../../types/folklore';
-import { ElementPin } from './components/ElementPin';
-import { GrimoireStage } from './components/GrimoireStage';
-import { RegionTray } from './components/RegionTray';
-import { prototypeGroupsByRegion, type ElementGroup } from './elementGroups';
+import { folkloreData } from '../../data/folkloreData';
+import { ElementGroupChooser } from '../../grimoire/components/ElementGroupChooser';
+import { buildElementGroupIndex, prototypeElementGroups, resolveElementGroupsForRecords, type ElementGroup } from '../../grimoire/elementGroups';
+import type { FolklorRecord, RegionId } from '../../types/folklore';
+import type { MapPin } from '../../types/map-pin';
+import { GrimoireStage } from '../../grimoire/components/GrimoireStage';
+
+const AtlasMap = lazy(() => import('../../components/AtlasMap').then((module) => ({ default: module.AtlasMap })));
 
 export function GrimoirePrototypeApp() {
-  const [selectedRegion, setSelectedRegion] = useState<RegionId>('marmara-trakya');
+  const [activeRegion, setActiveRegion] = useState<RegionId | null>(null);
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [activeGroup, setActiveGroup] = useState<ElementGroup | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const currentRegion = regions.find((region) => region.id === selectedRegion);
-  const currentGroups = prototypeGroupsByRegion[selectedRegion];
-
-  const handleOpen = useCallback((group: ElementGroup, trigger: HTMLButtonElement) => {
-    triggerRef.current = trigger;
+  const [pendingGroups, setPendingGroups] = useState<ElementGroup[] | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const previousActiveRegion = useRef<RegionId | null>(null);
+  const groupIndex = useMemo(() => buildElementGroupIndex(prototypeElementGroups), []);
+  const onReady = useCallback(() => undefined, []);
+  const onSelectPin = useCallback((pin: MapPin) => {
+    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const groups = resolveElementGroupsForRecords(pin.records, groupIndex);
+    if (groups.length === 1) setActiveGroup(groups[0] ?? null);
+    else if (groups.length > 1) setPendingGroups(groups);
+  }, [groupIndex]);
+  const onChooseGroup = useCallback((group: ElementGroup) => {
+    setPendingGroups(null);
     setActiveGroup(group);
   }, []);
-
-  const handleClose = useCallback(() => setActiveGroup(null), []);
-
+  const closeChooser = useCallback(() => {
+    setPendingGroups(null);
+    window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+  }, []);
+  const closeStory = useCallback(() => {
+    setActiveGroup(null);
+    setSelectedRecordId(null);
+  }, []);
+  const onStoryChange = useCallback((record: FolklorRecord) => setSelectedRecordId(record.id), []);
+  useEffect(() => {
+    if (activeGroup) return;
+    const previousRegion = previousActiveRegion.current;
+    previousActiveRegion.current = activeRegion;
+    const frame = window.requestAnimationFrame(() => {
+      if (activeRegion) {
+        const selectedPin = selectedRecordId
+          ? document.querySelector<HTMLButtonElement>(`.record-pin[data-record-id="${selectedRecordId}"]`)
+          : null;
+        (selectedPin ?? document.querySelector<HTMLButtonElement>('.record-pin:not([aria-disabled="true"]), .map-fallback__item'))?.focus({ preventScroll: true });
+      } else if (previousRegion) {
+        document.querySelector<HTMLButtonElement>(`.map-crest[data-region-id="${previousRegion}"], .map-fallback__item[data-region-id="${previousRegion}"]`)?.focus({ preventScroll: true });
+      } else {
+        document.querySelector<HTMLButtonElement>('.map-crest, .map-fallback__item')?.focus({ preventScroll: true });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeGroup, activeRegion, selectedRecordId]);
   const restoreTriggerFocus = useCallback(() => {
-    if (triggerRef.current?.isConnected) triggerRef.current.focus({ preventScroll: true });
+    triggerRef.current?.focus({ preventScroll: true });
   }, []);
 
-  if (!currentRegion) return null;
-
   return (
-    <div className="grimoire-prototype">
-      <div aria-hidden="true" className="grimoire-prototype__grain" />
-      <header className="prototype-header">
-        <div className="prototype-header__wordmark">
-          <span className="prototype-header__seal"><ManuscriptOrnament variant="seal" /></span>
-          <span>ANADOLU’NUN TEKİNSİZ HARİTASI</span>
-        </div>
-        <div className="prototype-header__title-row">
-          <div>
-            <p className="prototype-header__eyebrow">Kayıt defteri · Faz 05</p>
-            <h1>Grimoire</h1>
+    <div className="app-shell atlas-fullscreen grimoire-prototype grimoire-prototype--map">
+      <main className="atlas-layout" aria-label="Etkileşimli Anadolu haritası">
+        <section className="map-column">
+          <div className="map-canvas-wrap">
+            <Suspense fallback={<div className="map-loading" role="status">Harita hazırlanıyor…</div>}>
+              <AtlasMap
+                records={folkloreData}
+                activeRegion={activeRegion}
+                selectedRecordId={selectedRecordId}
+                motifFilter={null}
+                enabled
+                introReveal={false}
+                onReady={onReady}
+                onSelectRegion={setActiveRegion}
+                onSelectPin={onSelectPin}
+              />
+            </Suspense>
+            <div className="map-coordinate">39°00′ N <i /> 35°00′ E</div>
+            <div className="map-compass" aria-label="Kuzey yönü"><span>N</span><i>✦</i><b>S</b></div>
+            {activeRegion && <button className="overview-button" onClick={() => { setSelectedRecordId(null); setActiveRegion(null); }} type="button">Tüm Anadolu’ya dön</button>}
           </div>
-          <p className="prototype-header__description">
-            Yedi bölgenin anlatıları; kendi yeri, sözü ve kaynağıyla.
-          </p>
-        </div>
-      </header>
-
-      <RegionTray selectedRegion={selectedRegion} onSelect={setSelectedRegion} />
-
-      <main className="region-archive" id="region-archive">
-        <div className="region-archive__heading">
-          <div>
-            <p className="region-archive__eyebrow">Bölge kayıtları</p>
-            <h2>{currentRegion.name}</h2>
-            <p className="region-archive__subtitle">{currentRegion.subtitle}</p>
-          </div>
-          <div className="region-archive__count" aria-live="polite">
-            <span>{currentGroups.length.toString().padStart(2, '0')}</span>
-            <span>öge</span>
-          </div>
-        </div>
-
-        {currentGroups.length > 0 ? (
-          <ul className="element-pin-list" aria-label={`${currentRegion.name} ögeleri`}>
-            {currentGroups.map((group) => (
-              <li key={`${group.region}:${group.elementId}`}>
-                <ElementPin group={group} onOpen={(trigger) => handleOpen(group, trigger)} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="region-archive__empty">Bu bölgede henüz kayıt bulunmuyor.</p>
-        )}
+        </section>
       </main>
-
-      <footer className="prototype-footer">
-        <span>Kaynak derlemesi · 71 kayıt</span>
-        <span aria-hidden="true" className="prototype-footer__rule" />
-        <span>Her kayıt kendi izini taşır</span>
-      </footer>
-
-      <AnimatePresence mode="wait" onExitComplete={restoreTriggerFocus}>
-        {activeGroup ? (
-          <GrimoireStage group={activeGroup} key={`${activeGroup.region}:${activeGroup.elementId}`} onClose={handleClose} />
-        ) : null}
+      {pendingGroups && <ElementGroupChooser groups={pendingGroups} onChoose={onChooseGroup} onClose={closeChooser} />}
+      <AnimatePresence onExitComplete={restoreTriggerFocus}>
+        {activeGroup ? <GrimoireStage group={activeGroup} onClose={closeStory} onStoryChange={onStoryChange} /> : null}
       </AnimatePresence>
     </div>
   );

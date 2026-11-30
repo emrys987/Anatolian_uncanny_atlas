@@ -19,6 +19,172 @@ type RegionFeature = {
 };
 const regionFeatures = regionalGeo.features as unknown as RegionFeature[];
 
+export const LAND_BORDER_PATHS: readonly (readonly [number, number][])[] = [
+  [[26.1, 41.7], [26.45, 41.61], [26.82, 41.51], [27.2, 41.43], [27.58, 41.37], [27.9, 41.29], [28.1, 41.2]],
+  [[43.5, 41.1], [43.78, 40.94], [44.05, 40.7], [44.42, 40.38], [44.8, 40.0], [44.72, 39.55], [44.42, 39.12], [43.9, 38.35], [43.4, 37.6]],
+  [[43.4, 37.6], [42.72, 37.32], [42.02, 37.12], [41.32, 36.97], [40.62, 36.86], [39.9, 36.77], [39.1, 36.7], [38.25, 36.66], [37.3, 36.7]],
+];
+
+export const LAND_BORDER_FOG_PROFILE = Object.freeze({ range: 1.65, strength: 0.68 });
+export const REGIONAL_FOG_PROFILE = Object.freeze({ easternRange: 2.1, edgeFadeDistance: 1.2, easternStrength: 0.34, coastalStrength: 0.34 });
+
+const regionalFogZones = [
+  {
+    channel: 1,
+    points: [
+      [24.2, 40.75], [25.7, 40.75], [26.25, 40.32], [26.85, 39.62], [27.45, 38.85],
+      [28.05, 37.95], [27.75, 37.15], [27.2, 36.3], [24.2, 36.3],
+    ] as const,
+  },
+  {
+    channel: 2,
+    points: [
+      [25.7, 36.45], [27, 36.5], [28.2, 36.48], [29.3, 36.4], [30.2, 36.5],
+      [31.4, 36.42], [32.6, 36.4], [34, 36.48], [35.4, 36.38], [37.25, 36.48],
+      [37.25, 34.75], [25.7, 34.75],
+    ] as const,
+  },
+] as const;
+
+const regionalFogWorldZones = regionalFogZones.map((zone) => ({
+  channel: zone.channel,
+  points: zone.points.map(([longitude, latitude]) => toWorld(latitude, longitude)),
+}));
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const amount = THREE.MathUtils.clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return amount * amount * (3 - 2 * amount);
+}
+
+function createBorderPathSegments(path: readonly [number, number][]): THREE.Vector4[] {
+  const segments: THREE.Vector4[] = [];
+  for (let index = 0; index + 1 < path.length; index += 1) {
+    const start = path[index];
+    const end = path[index + 1];
+    if (!start || !end) continue;
+    const [startX, startY] = toWorld(start[1], start[0]);
+    const [endX, endY] = toWorld(end[1], end[0]);
+    segments.push(new THREE.Vector4(startX, startY, endX, endY));
+  }
+  return segments;
+}
+
+function distanceToSegments(x: number, y: number, segments: readonly THREE.Vector4[]): number {
+  let nearest = Number.POSITIVE_INFINITY;
+  for (const segment of segments) {
+    const dx = segment.z - segment.x;
+    const dy = segment.w - segment.y;
+    const amount = THREE.MathUtils.clamp(
+      ((x - segment.x) * dx + (y - segment.y) * dy) / Math.max(dx * dx + dy * dy, 1e-8),
+      0,
+      1,
+    );
+    nearest = Math.min(nearest, Math.hypot(x - (segment.x + dx * amount), y - (segment.y + dy * amount)));
+  }
+  return nearest;
+}
+
+function pointInPolygon(x: number, y: number, points: readonly [number, number][]): boolean {
+  let inside = false;
+  for (let index = 0, previous = points.length - 1; index < points.length; previous = index, index += 1) {
+    const currentPoint = points[index];
+    const previousPoint = points[previous];
+    if (!currentPoint || !previousPoint) continue;
+    const [currentX, currentY] = currentPoint;
+    const [previousX, previousY] = previousPoint;
+    if ((currentY > y) !== (previousY > y) && x < ((previousX - currentX) * (y - currentY)) / (previousY - currentY) + currentX) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function distanceToPolygonEdge(x: number, y: number, points: readonly [number, number][]): number {
+  let nearest = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < points.length; index += 1) {
+    const start = points[index];
+    const end = points[(index + 1) % points.length];
+    if (!start || !end) continue;
+    const dx = end[0] - start[0];
+    const dy = end[1] - start[1];
+    const amount = THREE.MathUtils.clamp(((x - start[0]) * dx + (y - start[1]) * dy) / Math.max(dx * dx + dy * dy, 1e-8), 0, 1);
+    nearest = Math.min(nearest, Math.hypot(x - (start[0] + dx * amount), y - (start[1] + dy * amount)));
+  }
+  return nearest;
+}
+
+export function createLandBorderSegments(): THREE.Vector4[] {
+  return LAND_BORDER_PATHS.flatMap(createBorderPathSegments);
+}
+
+export function createLandBorderFogTexture(width = 512, height = 384): THREE.DataTexture {
+  const pixels = new Uint8Array(width * height);
+  const segments = createLandBorderSegments();
+  for (let y = 0; y < height; y += 1) {
+    const worldY = ((y + 0.5) / height - 0.5) * 60;
+    for (let x = 0; x < width; x += 1) {
+      const worldX = ((x + 0.5) / width - 0.5) * 80;
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const segment of segments) {
+        const dx = segment.z - segment.x;
+        const dy = segment.w - segment.y;
+        const amount = THREE.MathUtils.clamp(
+          ((worldX - segment.x) * dx + (worldY - segment.y) * dy) / Math.max(dx * dx + dy * dy, 1e-8),
+          0,
+          1,
+        );
+        nearest = Math.min(nearest, Math.hypot(worldX - (segment.x + dx * amount), worldY - (segment.y + dy * amount)));
+      }
+      const band = 1 - smoothstep(0.10, LAND_BORDER_FOG_PROFILE.range, nearest);
+      pixels[y * width + x] = Math.round(band * 255);
+    }
+  }
+
+  const texture = new THREE.DataTexture(pixels, width, height, THREE.RedFormat, THREE.UnsignedByteType);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createRegionalFogTexture(width = 512, height = 384): THREE.DataTexture {
+  const pixels = new Uint8Array(width * height * 4);
+  const easternPath = LAND_BORDER_PATHS[1];
+  const easternSegments = easternPath ? createBorderPathSegments(easternPath) : [];
+
+  for (let y = 0; y < height; y += 1) {
+    const worldY = ((y + 0.5) / height - 0.5) * 60;
+    for (let x = 0; x < width; x += 1) {
+      const worldX = ((x + 0.5) / width - 0.5) * 80;
+      const pixelOffset = (y * width + x) * 4;
+      const easternBand = 1 - smoothstep(0.12, REGIONAL_FOG_PROFILE.easternRange, distanceToSegments(worldX, worldY, easternSegments));
+      pixels[pixelOffset] = Math.round(easternBand * 255);
+
+      for (const zone of regionalFogWorldZones) {
+        if (!pointInPolygon(worldX, worldY, zone.points)) continue;
+        const edgeDistance = distanceToPolygonEdge(worldX, worldY, zone.points);
+        const coverage = smoothstep(0, REGIONAL_FOG_PROFILE.edgeFadeDistance, edgeDistance);
+        pixels[pixelOffset + zone.channel] = Math.round(coverage * 255);
+      }
+      pixels[pixelOffset + 3] = 255;
+    }
+  }
+
+  const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 const lakeDefinitions: { id: string; name: string; color: string; level: number; points: [number, number][] }[] = [
   { id: 'tuz', name: 'Tuz Gölü', color: '#d0c297', level: 0.1, points: [[32.34, 39.03], [32.62, 39.18], [33.06, 39.08], [33.39, 38.88], [33.33, 38.61], [33.08, 38.48], [32.73, 38.45], [32.46, 38.58], [32.32, 38.8]] },
   { id: 'van', name: 'Van Gölü', color: '#708f91', level: 0.34, points: [[42.57, 38.76], [42.81, 39.0], [43.2, 39.09], [43.62, 39.02], [43.9, 38.82], [43.7, 38.53], [43.43, 38.34], [43.08, 38.28], [42.74, 38.45], [42.57, 38.61]] },
@@ -133,7 +299,7 @@ export function createAmbientParticleGeometry(heightAtGeo?: (lat: number, lng: n
 export interface AmbientLayerState { fog: boolean; water: boolean; cloudShadows: boolean; particles: boolean; boundaryPulse: boolean; reliefBreathing: boolean }
 export function getAmbientLayerState(reducedMotion: boolean): AmbientLayerState {
   const active = !reducedMotion;
-  return { fog: active, water: active, cloudShadows: active, particles: active, boundaryPulse: active, reliefBreathing: active };
+  return { fog: true, water: active, cloudShadows: active, particles: active, boundaryPulse: active, reliefBreathing: active };
 }
 export function clampBoundaryLineWidth(distance: number): number {
   return THREE.MathUtils.clamp(22 / Math.max(distance, 0.01), 1, 2.5);

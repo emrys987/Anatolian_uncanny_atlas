@@ -35,4 +35,13 @@ describe('regional map geometry', () => {
       expect(containsPoint(turkeyGeo.features[0], region.mapPosition.lng, region.mapPosition.lat)).toBe(true);
     }
   });
+
+  it('places fallback region pins near the true centroid instead of the southwest edge', () => {
+    const marmara = regions.find((region) => region.id === 'marmara-trakya');
+    const akdeniz = regions.find((region) => region.id === 'akdeniz');
+
+    expect(marmara?.mapPosition.lat).toBeGreaterThan(40.2);
+    expect(marmara?.mapPosition.lng).toBeGreaterThan(27.5);
+    expect(akdeniz?.mapPosition.lng).toBeGreaterThan(32.5);
+  });
 });

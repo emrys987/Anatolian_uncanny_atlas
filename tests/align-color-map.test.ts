@@ -39,4 +39,12 @@ describe('painted color map registration', () => {
     expect([...result.slice(0, 4)]).toEqual([6, 14, 18, 255]);
     expect([...result.slice((4 * 20 + 4) * 4, (4 * 20 + 4) * 4 + 4)]).toEqual([100, 120, 80, 255]);
   });
+
+  it('replaces turquoise water with nearby land color so it cannot paint coastal land blue', () => {
+    const source = new Uint8Array(3 * 3 * 4);
+    for (let y = 0; y < 3; y += 1) for (let x = 0; x < 3; x += 1) setPixel(source, 3, x, y, [42, 154, 171]);
+    const result = alignColorPixels(source, 3, 3, 8, 8, { left: 0, top: 0, right: 2, bottom: 2 }, { left: 1, top: 1, right: 6, bottom: 6 });
+    const offset = (3 * 8 + 3) * 4;
+    expect([...result.slice(offset, offset + 4)]).toEqual([72, 77, 62, 255]);
+  });
 });

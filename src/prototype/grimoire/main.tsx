@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'framer-motion';
 import { GrimoirePrototypeApp } from './GrimoirePrototypeApp';
-import './styles.grimoire.css';
+import '../../styles.css';
+import '../../grimoire/styles.css';
 
 const rootElement = document.getElementById('grimoire-root');
 
