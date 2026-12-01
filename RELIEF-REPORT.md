@@ -34,7 +34,15 @@
 ### Uygulama günlüğü
 
 - Faz 0 — ölçüm ve temiz başlangıç kontrol noktası (`aebc9a9`).
-- Faz 1 — kamera rig'i uygulandı; doğrulama tamamlandı, faz commit'i bekliyor.
-- Faz 2–7 — sırada.
+- Faz 1 — kamera rig'i uygulandı ve doğrulandı (`6f72578`).
+- Faz 2 — ortak 16 bit yükseklik alanı ve özel arazi shader'ı uygulandı (`terrain: unify fixed terrain relief`).
+  - Tek yükseklik eğrisi: 16 bit RG decode, gamma 1,6, `RELIEF_MAX = 0,62`; CPU sampler ve GPU vertex displacement aynı veriyi kullanıyor.
+  - SRTM yükseklik rasterı gerçek 16 bit korunarak RG byte çiftleri biçiminde paketlendi. Normal map, kıyı sıfırlama fade'i, bölgesel relief/Ağrı hack'i ve eski 8 bit relief helper'ı kaldırıldı.
+  - Arazi özel `ShaderMaterial` kullanıyor; geniş stencil ile normali vertex shader'da açıkça hesaplıyor. Eski StandardMaterial normal-map yaması yok.
+  - Gerçek SRTM rasterındaki 10.000 deterministik rastgele kara konumunda CPU/GPU taklidi maksimum farkı `< 1e-3`.
+  - `npx tsc --noEmit`: geçti.
+  - `npm test`: 40 dosya, 146 test geçti.
+  - `npm run build`: geçti; Three.js vendor (777,65 kB) ve AtlasMap (506,66 kB) chunk'ları 500 kB uyarı sınırını aşıyor.
+- Faz 3–7 — sırada.
 
 Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.

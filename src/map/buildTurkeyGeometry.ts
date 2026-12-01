@@ -8,6 +8,7 @@ import { regions } from '../data/regions';
 import { simplifyRing } from './geo-core.mjs';
 import { toGeo, toWorld } from './projection';
 import { terrainGrid } from './terrain-sampler';
+import { RELIEF_MAX } from './terrain-height';
 
 type Ring = [number, number][];
 type PolygonCoordinates = Ring[];
@@ -16,7 +17,7 @@ type RegionFeature = { properties: { id: string }; geometry: Geometry };
 const geometry = (turkeyGeo.features[0] as unknown as { geometry: Geometry }).geometry;
 const polygons: PolygonCoordinates[] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
 const tolerance = 0.015625;
-const heightCap = 0.82;
+const heightCap = RELIEF_MAX;
 export const MAX_TERRAIN_VERTICES = 50_000;
 const regionFeatures = regionalGeo.features as unknown as RegionFeature[];
 const countryPolygons: PolygonCoordinates[] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;

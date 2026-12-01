@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { PNG } from 'pngjs';
+import { describe, expect, it } from 'vitest';
+import { heightAtUv, HEIGHT_GAMMA, RELIEF_MAX } from '../src/map/terrain-height';
+
+function makeRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x1_0000_0000;
+  };
+}
+
+function gpuHeightReference(samples: Uint16Array, width: number, height: number, u: number, v: number): number {
+  const x = Math.max(0, Math.min(width - 1, u * width - 0.5));
+  const y = Math.max(0, Math.min(height - 1, (1 - v) * height - 0.5));
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const x1 = Math.min(width - 1, x0 + 1);
+  const y1 = Math.min(height - 1, y0 + 1);
+  const fx = x - x0;
+  const fy = y - y0;
+  const decodeTexel = (column: number, row: number): number => {
+    const packed = samples[row * width + column] ?? 0;
+    const high = Math.floor(packed / 256);
+    const low = packed & 255;
+    return (high * 256 + low) / 65535;
+  };
+  const top = decodeTexel(x0, y0) * (1 - fx) + decodeTexel(x1, y0) * fx;
+  const bottom = decodeTexel(x0, y1) * (1 - fx) + decodeTexel(x1, y1) * fx;
+  return ((top * (1 - fy) + bottom * fy) ** HEIGHT_GAMMA) * RELIEF_MAX;
+}
+
+describe('CPU/GPU terrain height parity', () => {
+  it('matches the packed shader sampling equation at 10,000 random land points', () => {
+    const heightPng = PNG.sync.read(readFileSync(resolve(process.cwd(), 'public/terrain/turkey-height-rg.png')));
+    const silhouette = PNG.sync.read(readFileSync(resolve(process.cwd(), 'public/terrain/turkey-silhouette.png')));
+    const width = heightPng.width;
+    const height = heightPng.height;
+    const samples = new Uint16Array(width * height);
+    for (let index = 0; index < samples.length; index += 1) {
+      const offset = index * 4;
+      samples[index] = ((heightPng.data[offset] ?? 0) << 8) | (heightPng.data[offset + 1] ?? 0);
+    }
+
+    const random = makeRandom(0x51f15e);
+    let compared = 0;
+    let maximumDifference = 0;
+    while (compared < 10_000) {
+      const x = Math.floor(random() * width);
+      const y = Math.floor(random() * height);
+      const land = silhouette.data[(y * width + x) * 4] ?? 0;
+      if (land === 0) continue;
+      const u = (x + random()) / width;
+      const v = 1 - (y + random()) / height;
+      const cpu = heightAtUv(samples, width, height, u, v);
+      const gpu = gpuHeightReference(samples, width, height, u, v);
+      maximumDifference = Math.max(maximumDifference, Math.abs(cpu - gpu));
+      compared += 1;
+    }
+
+    expect(compared).toBe(10_000);
+    expect(maximumDifference).toBeLessThan(1e-3);
+  }, 30_000);
+});

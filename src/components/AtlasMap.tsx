@@ -21,7 +21,7 @@ import { findMotifRecords } from '../map/motif-links';
 import { TerrainFromTextures } from '../map/TerrainFromTextures';
 import { terrainGrid, type TerrainHeightSampler } from '../map/terrain-sampler';
 import { loadCoastDistanceTexture } from '../map/coast-distance';
-import { CAMERA_MIN_DISTANCE, CAMERA_TILT_DEGREES, CAMERA_TWEEN_SECONDS, clampCameraTarget, easeInOutCubic, getCameraPosition, zoomCameraPoseAroundPoint, type CameraPose, type CameraTarget } from '../map/camera-rig';
+import { CAMERA_MIN_DISTANCE, CAMERA_TILT_DEGREES, CAMERA_TWEEN_SECONDS, clampCameraTarget, easeInOutCubic, get3DTransitionProgress, getCameraPosition, zoomCameraPoseAroundPoint, type CameraPose, type CameraTarget } from '../map/camera-rig';
 
 interface AtlasMapProps {
   records: readonly FolklorRecord[];
@@ -229,12 +229,13 @@ function createBoundaryLine(geometry: LineGeometry, material: LineMaterial) {
   return line;
 }
 
-function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo }: {
+function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, terrainLighting }: {
   focusKey: string;
   activeRegion: RegionId | null;
   selectedRecord?: FolklorRecord;
   reducedMotion: boolean;
   heightAtGeo: (lat: number, lng: number) => number;
+  terrainLighting: { value: number };
 }) {
   const { camera, gl, invalidate, size } = useThree();
   const controls = useRef<MapControlsImpl>(null);
@@ -300,6 +301,7 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
       control.enableDamping = false;
       control.target.copy(destinationTarget);
       setPose(destinationTarget, boundedDistance, tiltDegrees);
+      terrainLighting.value = get3DTransitionProgress(tiltDegrees);
       control.update();
       control.enableDamping = true;
       control.enabled = true;
@@ -330,7 +332,7 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
     return () => {
       if (transitionGeneration.current === generation) transitionGeneration.current += 1;
     };
-  }, [camera, focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, invalidate, cameraBounds.overviewDistance, maxDistance, regionFit, targetBounds, tiltDegrees]);
+  }, [camera, focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, invalidate, cameraBounds.overviewDistance, maxDistance, regionFit, targetBounds, terrainLighting, tiltDegrees]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -419,6 +421,7 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
       );
       const distance = Math.exp(Math.log(motion.fromDistance) + (Math.log(motion.toDistance) - Math.log(motion.fromDistance)) * eased);
       const tilt = motion.fromTilt + (motion.toTilt - motion.fromTilt) * eased;
+      terrainLighting.value = get3DTransitionProgress(tilt);
       const angle = (tilt * Math.PI) / 180;
       camera.position.set(
         movingTarget.x,
@@ -521,23 +524,18 @@ function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, matchingRec
   );
 }
 
-function TerrainHtmlAnchor({ position, baseHeight, offset, revealProgress, portal, zIndexRange, children }: {
+function TerrainHtmlAnchor({ position, baseHeight, offset, portal, zIndexRange, children }: {
   position: [number, number];
   baseHeight: number;
   offset: number;
-  revealProgress: { current: number };
   portal: { current: HTMLDivElement };
   zIndexRange: [number, number];
   children: ReactNode;
 }) {
-  const anchor = useRef<THREE.Group>(null);
   const [x, y] = position;
-  useFrame(() => {
-    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current);
-  });
 
   return (
-    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current)]}>
+    <group position={[x, y, getSurfaceAnchorHeight(baseHeight, offset)]}>
       <Html center position={[0, 0, 0]} portal={portal} zIndexRange={zIndexRange} style={{ pointerEvents: 'auto' }}>
         {children}
       </Html>
@@ -545,20 +543,15 @@ function TerrainHtmlAnchor({ position, baseHeight, offset, revealProgress, porta
   );
 }
 
-function TerrainFanoutLeader({ origin, destination, baseHeight, revealProgress }: {
+function TerrainFanoutLeader({ origin, destination, baseHeight }: {
   origin: [number, number];
   destination: [number, number];
   baseHeight: number;
-  revealProgress: { current: number };
 }) {
-  const anchor = useRef<THREE.Group>(null);
   const [x, y] = destination;
-  useFrame(() => {
-    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current);
-  });
 
   return (
-    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current)]}>
+    <group position={[x, y, getSurfaceAnchorHeight(baseHeight, 0.08)]}>
       <Line
         points={[new THREE.Vector3(origin[0] - x, origin[1] - y, 0), new THREE.Vector3(0, 0, 0)]}
         color="#c8b27a"
@@ -573,6 +566,7 @@ function TerrainFanoutLeader({ origin, destination, baseHeight, revealProgress }
 function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement } }) {
   const { camera, gl, scene, size } = useThree();
   const [heightSampler, setHeightSampler] = useState<TerrainHeightSampler | null>(null);
+  const terrainLighting = useRef({ value: 0 }).current;
   const readySent = useRef(false);
   const onHeightSamplerReady = useCallback((sampler: TerrainHeightSampler | null) => setHeightSampler(() => sampler), []);
   useEffect(() => {
@@ -732,7 +726,7 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         <primitive object={landBorderFogMaterial} attach="material" />
       </mesh>
       <Suspense fallback={null}>
-        <TerrainFromTextures revealProgress={revealProgress} globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH} reducedMotion={reducedMotion} onHeightSamplerReady={onHeightSamplerReady} coastDistanceTexture={coastTexture} />
+        <TerrainFromTextures globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH} reducedMotion={reducedMotion} onHeightSamplerReady={onHeightSamplerReady} u3D={terrainLighting} />
       </Suspense>
       <group>
         {regionGlowMeshes.map((mesh, index) => <primitive
@@ -768,7 +762,6 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
           position={[x, y]}
           baseHeight={heightAtGeo(region.mapPosition.lat, region.mapPosition.lng)}
           offset={0.31}
-          revealProgress={revealProgress}
           portal={overlayTarget}
           zIndexRange={[80, 10]}
         >
@@ -784,12 +777,11 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         const baseHeight = heightAtGeo(pin.latitude, pin.longitude);
         const hasFanout = Math.hypot(x - originX, y - originY) > 0.01;
         return <Fragment key={`${activeRegion}:${pin.id}`}>
-          {hasFanout && <TerrainFanoutLeader origin={[originX, originY]} destination={[x, y]} baseHeight={baseHeight} revealProgress={revealProgress} />}
+          {hasFanout && <TerrainFanoutLeader origin={[originX, originY]} destination={[x, y]} baseHeight={baseHeight} />}
           <TerrainHtmlAnchor
             position={[x, y]}
             baseHeight={baseHeight}
             offset={0.19}
-            revealProgress={revealProgress}
             portal={overlayTarget}
             zIndexRange={[90, 20]}
           >
@@ -798,7 +790,7 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         </Fragment>;
       })}
 
-      <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} />
+      <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} terrainLighting={terrainLighting} />
     </>
   );
 }

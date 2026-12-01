@@ -4,6 +4,7 @@ import {
   CAMERA_TWEEN_SECONDS,
   clampCameraTarget,
   easeInOutCubic,
+  get3DTransitionProgress,
   getCameraPosition,
   interpolateCameraPose,
   zoomCameraPoseAroundPoint,
@@ -19,6 +20,13 @@ describe('camera rig motion', () => {
     expect(easeInOutCubic(0.5)).toBe(0.5);
     expect(easeInOutCubic(1)).toBe(1);
     expect(easeInOutCubic(0.2) + easeInOutCubic(0.8)).toBeCloseTo(1);
+  });
+
+  it('maps camera pitch to the terrain lighting contrast', () => {
+    expect(get3DTransitionProgress(0)).toBe(0);
+    expect(get3DTransitionProgress(15)).toBe(0.5);
+    expect(get3DTransitionProgress(30)).toBe(1);
+    expect(get3DTransitionProgress(45)).toBe(1);
   });
 
   it('interpolates target and tilt without overshooting and distance in log space', () => {

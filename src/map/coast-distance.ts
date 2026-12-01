@@ -7,14 +7,6 @@ const DISTANCE_WEIGHTS: readonly [number, number, number][] = [
   [3, 2, 11], [2, 3, 11], [-3, 1, 10], [-1, 3, 10], [-3, 2, 11], [-2, 3, 11],
 ];
 export const COAST_DISTANCE_RANGE_PIXELS = 8;
-// The terrain mesh's longest edge spans about 4.4 map pixels. A six-pixel
-// coast ramp keeps at least one interior vertex inside the transition zone.
-export const COAST_TERRAIN_FEATHER_PIXELS = 6;
-
-export function getTerrainCoastFade(signedDistancePixels: number): number {
-  const progress = THREE.MathUtils.clamp(signedDistancePixels / COAST_TERRAIN_FEATHER_PIXELS, 0, 1);
-  return progress * progress * (3 - 2 * progress);
-}
 
 /** Two-pass chamfer distance transform; land pixels are the zero-distance seeds. */
 export function createChamferDistanceField(landMask: Uint8Array, width: number, height: number): Float32Array {

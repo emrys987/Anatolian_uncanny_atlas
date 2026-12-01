@@ -31,6 +31,11 @@ export function easeInOutCubic(progress: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
 }
 
+export function get3DTransitionProgress(tiltDegrees: number): number {
+  const t = Math.max(0, Math.min(1, finiteOr(tiltDegrees, 0) / CAMERA_TILT_DEGREES));
+  return t * t * (3 - 2 * t);
+}
+
 export function interpolateCameraPose(from: CameraPose, to: CameraPose, progress: number): CameraPose {
   const t = easeInOutCubic(progress);
   if (t === 0) return from;

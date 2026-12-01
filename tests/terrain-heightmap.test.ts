@@ -7,7 +7,7 @@ import { PNG } from 'pngjs';
 import turkeyGeo from '../src/data/geo/turkey.geo.json';
 import { createGeoBounds, rasterizeGeometryMask } from '../scripts/geo-bounds.mjs';
 import { createFallbackElevations, normalizeElevations, normalizeSrtmElevations, sampleBilinear } from '../scripts/heightmap-core.mjs';
-import { buildHeightmap, sampleDemSources } from '../scripts/build-heightmap.mjs';
+import { buildHeightmap, createPackedHeightRgba, sampleDemSources } from '../scripts/build-heightmap.mjs';
 import regionalGeo from '../src/data/geo/regions.geo.json';
 import { buildBiomePixels, BIOME_PALETTES } from '../scripts/build-biome-map.mjs';
 
@@ -41,20 +41,20 @@ describe('terrain heightmap alignment', () => {
 });
 
 describe('height sampling and fallback', () => {
-  it('bilinearly samples grayscale values and forces masked sea to zero', () => {
+  it('bilinearly samples raster values and forces masked sea to zero', () => {
     expect(sampleBilinear(new Uint8Array([0, 64, 128, 255]), 2, 2, 0.5, 0.5)).toBeCloseTo(111.75);
-    expect([...normalizeElevations(new Float32Array([0, 50, 100]), new Uint8Array([0, 255, 255]))]).toEqual([0, 0, 255]);
+    expect([...normalizeElevations(new Float32Array([0, 50, 100]), new Uint8Array([0, 255, 255]))]).toEqual([0, 0, 65535]);
   });
 
   it('min-max normalizes below-sea-level and above-sea-level land values', () => {
-    expect([...normalizeElevations(new Float32Array([-100, 0, 100, 500]), new Uint8Array([255, 255, 255, 0]))]).toEqual([0, 128, 255, 0]);
+    expect([...normalizeElevations(new Float32Array([-100, 0, 100, 500]), new Uint8Array([255, 255, 255, 0]))]).toEqual([0, 32768, 65535, 0]);
   });
 
   it('maps real SRTM meters to a fixed 0–5200m range instead of stretching each tile to its own maximum', () => {
     const elevations = new Float32Array([-100, 0, 1300, 2600, 5200, 6000, Number.NaN]);
     const landMask = new Uint8Array([255, 255, 255, 255, 255, 255, 255]);
 
-    expect([...normalizeSrtmElevations(elevations, landMask)]).toEqual([0, 0, 64, 128, 255, 255, 0]);
+    expect([...normalizeSrtmElevations(elevations, landMask)]).toEqual([0, 0, 16384, 32768, 65535, 65535, 0]);
   });
 
   it('paints all seven regional biome palettes on the shared Turkey raster and leaves sea transparent', () => {
@@ -78,11 +78,11 @@ describe('height sampling and fallback', () => {
     const fallback = createFallbackElevations(grid.width, grid.height, grid.pixelToGeo, landMask);
     const sampleGeo = (latitude: number, longitude: number) => {
       const [x, y] = grid.geoToPixel(latitude, longitude);
-      return sampleBilinear(fallback, grid.width, grid.height, x, y) / 255;
+      return sampleBilinear(fallback, grid.width, grid.height, x, y) / 65535;
     };
     const [seaX, seaY] = grid.geoToPixel(36.1, 26.4);
 
-    expect(sampleGeo(39.7, 44.3)).toBeGreaterThan(sampleGeo(38.8, 33.2));
+    expect(sampleGeo(39.2, 41.8)).toBeGreaterThan(sampleGeo(38.8, 33.2));
     expect(fallback[Math.round(seaY) * grid.width + Math.round(seaX)]).toBe(0);
   });
 
@@ -109,7 +109,7 @@ describe('height sampling and fallback', () => {
     ], grid, new Uint8Array([255, 255, 255]));
 
     expect(result.coverageRatio).toBe(1);
-    expect([...result.values]).toEqual([5, 5, 10]);
+    expect([...result.values]).toEqual([1260, 1386, 2647]);
   });
 
   it('rejects a DEM that leaves more than one tenth of one percent of land uncovered', async () => {
@@ -134,21 +134,21 @@ describe('height sampling and fallback', () => {
 });
 
 describe('heightmap asset build', () => {
-  it('writes 8-bit grayscale output and matching color and silhouette textures', async () => {
+  it('writes packed RG 16-bit height and aligned companion textures', async () => {
     const outputDirectory = await mkdtemp(resolve(tmpdir(), 'atlas-heightmap-'));
     try {
-      const result = await buildHeightmap({ root: process.cwd(), outputDir: outputDirectory, include16Bit: true, includeNormal: true, forceFallback: true });
+      const result = await buildHeightmap({ root: process.cwd(), outputDir: outputDirectory, forceFallback: true });
       const heightBytes = readFileSync(resolve(outputDirectory, 'turkey-heightmap.png'));
       const height16Bytes = readFileSync(resolve(outputDirectory, 'turkey-heightmap-16bit.png'));
+      const packedBytes = readFileSync(resolve(outputDirectory, 'turkey-height-rg.png'));
       const colorBytes = readFileSync(resolve(outputDirectory, 'turkey-color.png'));
       const maskBytes = readFileSync(resolve(outputDirectory, 'turkey-silhouette.png'));
-      const normalBytes = readFileSync(resolve(outputDirectory, 'turkey-normal.png'));
       const biomeBytes = readFileSync(resolve(outputDirectory, 'turkey-biomes.png'));
       const heightmap = PNG.sync.read(heightBytes);
       const highPrecisionHeightmap = PNG.sync.read(height16Bytes);
+      const packedHeightmap = PNG.sync.read(packedBytes);
       const color = PNG.sync.read(colorBytes);
       const silhouette = PNG.sync.read(maskBytes);
-      const normal = PNG.sync.read(normalBytes);
       const biomes = PNG.sync.read(biomeBytes);
 
       expect(heightBytes[24]).toBe(8);
@@ -159,7 +159,9 @@ describe('heightmap asset build', () => {
       expect([color.width, color.height]).toEqual([heightmap.width, heightmap.height]);
       expect([silhouette.width, silhouette.height]).toEqual([heightmap.width, heightmap.height]);
       expect([highPrecisionHeightmap.width, highPrecisionHeightmap.height]).toEqual([heightmap.width, heightmap.height]);
-      expect([normal.width, normal.height]).toEqual([heightmap.width, heightmap.height]);
+      expect([packedHeightmap.width, packedHeightmap.height]).toEqual([heightmap.width, heightmap.height]);
+      expect(packedHeightmap.data).toHaveLength(packedHeightmap.width * packedHeightmap.height * 4);
+      expect(createPackedHeightRgba(new Uint16Array([0, 0x1234, 65535]))).toEqual(new Uint8Array([0, 0, 0, 255, 0x12, 0x34, 0, 255, 255, 255, 0, 255]));
       expect([biomes.width, biomes.height]).toEqual([heightmap.width, heightmap.height]);
       expect(biomes.data).toHaveLength(biomes.width * biomes.height * 4);
       const [cityX, cityY] = result.grid.geoToPixel(39.933, 32.86);
@@ -167,20 +169,25 @@ describe('heightmap asset build', () => {
       expect(biomes.data[(Math.round(cityY) * biomes.width + Math.round(cityX)) * 4 + 3]).toBeGreaterThan(0);
       expect(biomes.data[(Math.round(seaY) * biomes.width + Math.round(seaX)) * 4 + 3]).toBe(0);
       expect(heightmap.data).toHaveLength(heightmap.width * heightmap.height * 4);
+      expect([...result.samples].some((sample) => sample % 257 !== 0)).toBe(true);
+      const packedFirst = ((packedHeightmap.data[0] ?? 0) << 8) | (packedHeightmap.data[1] ?? 0);
+      expect(packedFirst).toBe(highPrecisionHeightmap.data[0]);
       expect(result.source).toBe('procedural fallback');
     } finally {
       await rm(outputDirectory, { recursive: true, force: true });
     }
   }, 30_000);
 
-  it('removes optional outputs left by a previous build when flags are disabled', async () => {
+  it('removes the retired normal map and always writes packed 16-bit output', async () => {
     const outputDirectory = await mkdtemp(resolve(tmpdir(), 'atlas-heightmap-cleanup-'));
     try {
-      const oldOptionalFiles = ['turkey-heightmap-16bit.png', 'turkey-normal.png'];
+      const oldOptionalFiles = ['turkey-normal.png'];
       await Promise.all(oldOptionalFiles.map((name) => writeFile(resolve(outputDirectory, name), 'old asset')));
       await buildHeightmap({ root: process.cwd(), outputDir: outputDirectory, forceFallback: true });
 
       for (const name of oldOptionalFiles) expect(() => readFileSync(resolve(outputDirectory, name))).toThrow();
+      expect(() => readFileSync(resolve(outputDirectory, 'turkey-heightmap-16bit.png'))).not.toThrow();
+      expect(() => readFileSync(resolve(outputDirectory, 'turkey-height-rg.png'))).not.toThrow();
     } finally {
       await rm(outputDirectory, { recursive: true, force: true });
     }

@@ -1,5 +1,5 @@
 import { CAMERA_TILT_DEGREES } from './camera-rig';
-import { TERRAIN_HEIGHT } from './terrain-sampler';
+import { RELIEF_MAX } from './terrain-height';
 
 const CAMERA_FOV_DEGREES = 34;
 const MAP_FIT_WIDTH = 17.5;
@@ -24,7 +24,7 @@ export interface RegionMapBounds {
 export function fitRegionBounds(
   points: readonly [number, number][],
   aspect: number,
-  maxTerrainHeight = TERRAIN_HEIGHT,
+  maxTerrainHeight = RELIEF_MAX,
   tiltDegrees = CAMERA_TILT_DEGREES,
 ): RegionMapBounds {
   if (points.length === 0) throw new Error('A region needs at least one map point to fit.');
@@ -52,7 +52,7 @@ export function getMapCameraBounds(
   const verticalFov = halfFovRadians;
   const horizontalFov = Math.atan(Math.tan(verticalFov) * safeAspect);
   const tilt = getTiltComponents(tiltDegrees);
-  const projectedMapHeight = Math.max(0, mapHeight) * tilt.vertical + TERRAIN_HEIGHT * tilt.horizontal;
+  const projectedMapHeight = Math.max(0, mapHeight) * tilt.vertical + RELIEF_MAX * tilt.horizontal;
   const overviewDistance = Math.max(
     21,
     mapWidth / (2 * Math.tan(horizontalFov)),

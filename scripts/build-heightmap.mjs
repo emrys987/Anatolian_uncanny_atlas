@@ -109,7 +109,12 @@ export async function sampleDemSources(sources, grid, landMask) {
 }
 
 function writeGrayscalePng(path, width, height, samples, bitDepth = 8) {
-  const pngSamples = bitDepth === 16 ? Uint16Array.from(samples) : Buffer.from(samples);
+  let pngSamples;
+  if (bitDepth === 16) pngSamples = Uint16Array.from(samples);
+  else {
+    pngSamples = Buffer.alloc(samples.length);
+    for (let index = 0; index < samples.length; index += 1) pngSamples[index] = Math.round((samples[index] ?? 0) / 257);
+  }
   const encoded = PNG.sync.write(
     { width, height, data: pngSamples },
     { bitDepth, colorType: 0, inputColorType: 0, deflateLevel: 9 },
@@ -117,41 +122,21 @@ function writeGrayscalePng(path, width, height, samples, bitDepth = 8) {
   return writeFile(path, encoded);
 }
 
-function makeSixteenBit(samples, landMask) {
-  const output = new Uint16Array(samples.length);
+export function createPackedHeightRgba(samples) {
+  const rgba = new Uint8Array(samples.length * 4);
   for (let index = 0; index < samples.length; index += 1) {
-    if (landMask[index] === 0) continue;
-    output[index] = Math.round(((samples[index] ?? 0) / 255) * 65535);
-  }
-  return output;
-}
-
-function makeNormalMap(samples, width, height, strength = 2.8) {
-  const rgba = new Uint8Array(width * height * 4);
-  const valueAt = (x, y) => samples[Math.max(0, Math.min(height - 1, y)) * width + Math.max(0, Math.min(width - 1, x))] ?? 0;
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const dx = ((valueAt(x + 1, y) - valueAt(x - 1, y)) / 255) * strength;
-      const dy = ((valueAt(x, y - 1) - valueAt(x, y + 1)) / 255) * strength;
-      let nx = -dx;
-      let ny = -dy;
-      let nz = 1;
-      const length = Math.hypot(nx, ny, nz) || 1;
-      nx /= length;
-      ny /= length;
-      nz /= length;
-      const offset = (y * width + x) * 4;
-      rgba[offset] = Math.round((nx * 0.5 + 0.5) * 255);
-      rgba[offset + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      rgba[offset + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      rgba[offset + 3] = 255;
-    }
+    const value = Math.max(0, Math.min(65535, Math.round(samples[index] ?? 0)));
+    const offset = index * 4;
+    rgba[offset] = value >>> 8;
+    rgba[offset + 1] = value & 255;
+    rgba[offset + 2] = 0;
+    rgba[offset + 3] = 255;
   }
   return rgba;
 }
 
 function parseArguments(argv) {
-  const options = { inputPath: null, include16Bit: false, includeNormal: false, help: false };
+  const options = { inputPath: null, help: false };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === '--input') {
@@ -159,15 +144,13 @@ function parseArguments(argv) {
       if (!next) throw new Error('--input requires a file or directory path.');
       options.inputPath = resolve(next);
       index += 1;
-    } else if (argument === '--16bit') options.include16Bit = true;
-    else if (argument === '--normal') options.includeNormal = true;
-    else if (argument === '--help' || argument === '-h') options.help = true;
+    } else if (argument === '--help' || argument === '-h') options.help = true;
     else throw new Error(`Unknown option: ${argument}`);
   }
   return options;
 }
 
-export async function buildHeightmap({ root = defaultRoot, inputPath = null, outputDir = resolve(root, 'public/terrain'), include16Bit = false, includeNormal = false, forceFallback = false } = {}) {
+export async function buildHeightmap({ root = defaultRoot, inputPath = null, outputDir = resolve(root, 'public/terrain'), forceFallback = false } = {}) {
   const sourceRoot = resolve(root);
   const outputDirectory = resolve(outputDir);
   const grid = createGeoBounds(turkeyGeo);
@@ -195,17 +178,13 @@ export async function buildHeightmap({ root = defaultRoot, inputPath = null, out
   }
 
   await writeGrayscalePng(resolve(outputDirectory, 'turkey-heightmap.png'), grid.width, grid.height, samples);
-  if (include16Bit) {
-    const sixteenBit = makeSixteenBit(samples, landMask);
-    await writeGrayscalePng(resolve(outputDirectory, 'turkey-heightmap-16bit.png'), grid.width, grid.height, sixteenBit, 16);
-  } else await rm(resolve(outputDirectory, 'turkey-heightmap-16bit.png'), { force: true });
-  if (includeNormal) {
-    const normal = makeNormalMap(samples, grid.width, grid.height);
-    await writeFile(resolve(outputDirectory, 'turkey-normal.png'), PNG.sync.write(
-      { width: grid.width, height: grid.height, data: Buffer.from(normal) },
-      { colorType: 2, inputColorType: 6, bitDepth: 8, deflateLevel: 9 },
-    ));
-  } else await rm(resolve(outputDirectory, 'turkey-normal.png'), { force: true });
+  await writeGrayscalePng(resolve(outputDirectory, 'turkey-heightmap-16bit.png'), grid.width, grid.height, samples, 16);
+  const packedHeight = createPackedHeightRgba(samples);
+  await writeFile(resolve(outputDirectory, 'turkey-height-rg.png'), PNG.sync.write(
+    { width: grid.width, height: grid.height, data: Buffer.from(packedHeight) },
+    { colorType: 6, inputColorType: 6, bitDepth: 8, deflateLevel: 9 },
+  ));
+  await rm(resolve(outputDirectory, 'turkey-normal.png'), { force: true });
   const colorPath = resolve(sourceRoot, 'assets', 'turkey-color-source.png');
   await alignColorMap({ root: sourceRoot, sourcePath: colorPath, outputPath: resolve(outputDirectory, 'turkey-color.png'), grid, landMask });
   await buildBiomeMap({ outputPath: resolve(outputDirectory, 'turkey-biomes.png'), width: grid.width });
@@ -218,14 +197,12 @@ async function main() {
   try {
     options = parseArguments(process.argv.slice(2));
     if (options.help) {
-      console.log('Kullanım: node scripts/build-heightmap.mjs [--input <dosya|klasör>] [--16bit] [--normal]');
+      console.log('Kullanım: node scripts/build-heightmap.mjs [--input <dosya|klasör>]');
       return;
     }
     await buildHeightmap({
       root: defaultRoot,
       inputPath: options.inputPath,
-      include16Bit: options.include16Bit,
-      includeNormal: options.includeNormal,
     });
   } catch (error) {
     console.error(`Heightmap üretilemedi: ${error.message}`);
