@@ -4,6 +4,7 @@ import regionalGeo from '../data/geo/regions.geo.json';
 import riverPaths from './river-paths.json';
 import { toWorld } from './projection';
 import { terrainHeightAt } from './buildTurkeyGeometry';
+import { RELIEF_MAX } from './terrain-height';
 
 export interface LakeSurface {
   id: string;
@@ -35,7 +36,9 @@ export const LAND_BORDER_FOG_PROFILE = Object.freeze({
   outerStrength: 0.5,
 });
 export const GLOBAL_TERRAIN_FOG_STRENGTH = 0.38;
-export const LAND_BORDER_FOG_LAYER_Z = 0.015;
+export const SEA_PLANE_Z = -0.3;
+export const LAND_BORDER_FOG_LAYER_Z = RELIEF_MAX + 0.34;
+export const CLOUD_SHADOW_LAYER_Z = RELIEF_MAX + 0.38;
 export const REGIONAL_FOG_PROFILE = Object.freeze({ easternRange: 2.1, edgeFadeDistance: 1.2, easternStrength: 0.46, coastalStrength: 0.48 });
 
 export function getFogAnimationTime(elapsedTime: number, reducedMotion: boolean): number {

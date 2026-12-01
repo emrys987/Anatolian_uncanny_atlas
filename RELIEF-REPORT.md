@@ -60,6 +60,14 @@
   - `npm test`: 40 dosya, 147 test geçti.
   - `npm run build`: geçti; AtlasMap chunk'ı 477,10 kB'ye düştü, Three.js vendor 752,53 kB ile 500 kB uyarısını aşıyor.
   - Kod taraması: `Line2`, `LineGeometry`, `LineMaterial`, `TessellateModifier`, `createRegionGlowGeometries`, `createRegionBoundaryPaths`, `createTurkeyBorderGeometries` kalmadı. Eski çizgi geometrilerinin harita katmanlarından kalktığı doğrulandı; gerçek WebGL görüntüsündeki çizgi görünümü henüz tarayıcıda ölçülmedi.
-- Faz 5–7 — sırada.
+- Faz 5 — deniz, sis ve bulut katmanları rölyefle çakışmayacak biçimde düzenlendi (`terrain: keep atmosphere above relief`).
+  - Deniz düzlemi `z = -0,30`; açık petrol tonlu sığ su halkası ve batimetri signed coast-distance alanından çiziliyor.
+  - Kıyı uzaklık dokusunda çift dikey flip kaldırıldı; su ve sis tek north-up UV dönüşümünü kullanıyor.
+  - Sis/bulut katmanları `RELIEF_MAX + 0,34 / +0,38` üstünde, depth test kapalı. Deniz yüzeyinde depth test korunuyor.
+  - Yeni yapısal testler katman yüksekliğini, derinlik ayarını, tek UV konvansiyonunu ve sığ su halkasını doğruluyor.
+  - `npx tsc --noEmit`: geçti.
+  - `npm test`: 41 dosya, 150 test geçti.
+  - `npm run build`: geçti; AtlasMap 477,51 kB, Three.js vendor 752,53 kB. Three.js vendor 500 kB uyarı sınırını aşıyor.
+- Faz 6–7 — sırada.
 
 Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.

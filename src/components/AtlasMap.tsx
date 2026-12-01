@@ -9,7 +9,7 @@ import type { MapPin } from '../types/map-pin';
 import { regions } from '../data/regions';
 import regionalGeo from '../data/geo/regions.geo.json';
 import { terrainHeightAt } from '../map/buildTurkeyGeometry';
-import { createAmbientParticleGeometry, createLandBorderFogTexture, createRegionalFogTexture, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, REGIONAL_FOG_PROFILE } from '../map/mapAmbience';
+import { CLOUD_SHADOW_LAYER_Z, createAmbientParticleGeometry, createLandBorderFogTexture, createRegionalFogTexture, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, REGIONAL_FOG_PROFILE, SEA_PLANE_Z } from '../map/mapAmbience';
 import { toGeo, toWorld } from '../map/projection';
 import { fitRegionBounds, getMapCameraBounds } from '../map/camera-bounds';
 import { buildMapPins, getPinFanoutOffsets } from '../map/entity-pins';
@@ -53,7 +53,7 @@ function createLandFallbackCoastTexture() {
   return texture;
 }
 
-function createWaterMaterial(coastTexture: THREE.DataTexture) {
+export function createWaterMaterial(coastTexture: THREE.DataTexture) {
   const planeWidth = 80;
   const planeHeight = 60;
   const { scale: coastUvScale, offset: coastUvOffset } = getCoastTextureUvTransform();
@@ -61,33 +61,36 @@ function createWaterMaterial(coastTexture: THREE.DataTexture) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 }, uCoast: { value: coastTexture },
-      uBg: { value: new THREE.Color('#091619') }, uDeep: { value: new THREE.Color('#081a1e') },
-      uShelf: { value: new THREE.Color('#1f3a3c') }, uLine: { value: new THREE.Color('#cfc9bb') },
+      uBg: { value: new THREE.Color('#091619') }, uDeep: { value: new THREE.Color('#0b1a1d') },
+      uShelf: { value: new THREE.Color('#1d3535') }, uLine: { value: new THREE.Color('#718a7f') },
       uCoastUvScale: { value: coastUvScale }, uCoastUvOffset: { value: coastUvOffset }, uHorizonRadius: { value: horizonRadius },
+      uCoastDistanceRange: { value: 8 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
       varying vec2 vUv; uniform float uTime; uniform sampler2D uCoast;
       uniform vec3 uBg; uniform vec3 uDeep; uniform vec3 uShelf; uniform vec3 uLine;
-      uniform vec2 uCoastUvScale; uniform vec2 uCoastUvOffset; uniform float uHorizonRadius;
+      uniform vec2 uCoastUvScale; uniform vec2 uCoastUvOffset; uniform float uHorizonRadius; uniform float uCoastDistanceRange;
       float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0)),f.x),f.y); }
       float fbm(vec2 p){ float value=0.0; float amplitude=0.5; for(int octave=0;octave<3;octave++){ value+=noise(p)*amplitude; p*=2.0; amplitude*=0.5; } return value; }
       void main(){
         vec2 coastUv=(vUv-0.5)*uCoastUvScale+uCoastUvOffset;
-        coastUv.y=1.0-coastUv.y;
-        float d=texture2D(uCoast,coastUv).r;
-        float jitter=(fbm(vUv*34.0)-0.5)*0.010;
-        float dd=d+jitter;
-        float band=fract(dd*38.0);
-        float line=smoothstep(0.93,1.0,band);
-        float major=smoothstep(0.96,1.0,fract(dd*7.6));
-        line=max(line*0.55,major*0.9);
-        line*=smoothstep(0.010,0.045,d)*(1.0-smoothstep(0.58,0.92,d));
-        vec3 color=mix(uShelf,uDeep,smoothstep(0.0,0.62,d));
+        vec4 coast=texture2D(uCoast,coastUv);
+        float land=smoothstep(0.35,0.65,coast.g);
+        float sea=1.0-land;
+        float signedDistance=(coast.b*2.0-1.0)*uCoastDistanceRange;
+        float offshoreDistance=max(0.0,-signedDistance);
+        float jitter=(fbm(vUv*34.0)-0.5)*0.24;
+        float bathymetry=fract(offshoreDistance*0.72+jitter);
+        float line=smoothstep(0.93,1.0,bathymetry)*sea*(1.0-smoothstep(4.5,7.5,offshoreDistance));
+        float major=smoothstep(0.96,1.0,fract(offshoreDistance*0.22+jitter*0.25))*sea*(1.0-smoothstep(5.0,8.0,offshoreDistance));
+        line=max(line*0.5,major*0.72);
+        float shelf=(1.0-smoothstep(0.2,5.5,offshoreDistance))*sea;
+        vec3 color=mix(uDeep,uShelf,shelf);
         float breath=0.5+0.5*sin(uTime*0.05);
         color*=0.96+0.06*breath*fbm(vUv*3.2);
-        color+=uLine*line*0.22;
+        color+=uLine*line*0.14;
         color*=1.0+(fbm(vUv*220.0)-0.5)*0.05;
         float r=length(vUv-0.5);
         color=mix(color,uBg,smoothstep(uHorizonRadius*0.72,uHorizonRadius,r));
@@ -97,7 +100,7 @@ function createWaterMaterial(coastTexture: THREE.DataTexture) {
   });
 }
 
-function createCloudShadowMaterial() {
+export function createCloudShadowMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
@@ -144,7 +147,7 @@ function createParticleMaterial() {
   });
 }
 
-function createLandBorderFogMaterial() {
+export function createLandBorderFogMaterial() {
   const mask = createLandBorderFogTexture();
   const regionalMask = createRegionalFogTexture();
   const fallbackCoastTexture = createLandFallbackCoastTexture();
@@ -184,7 +187,6 @@ function createLandBorderFogMaterial() {
         float cloud=broadCloud*0.66+middleCloud*0.34;
         float wisps=smoothstep(0.25,0.84,cloud*0.76+filaments*0.24);
         vec2 coastUv=(vUv-0.5)*uCoastUvScale+uCoastUvOffset;
-        coastUv.y=1.0-coastUv.y;
         vec2 coastState=texture2D(uCoast,coastUv).rg;
         float land=smoothstep(0.35,0.65,coastState.g);
         float sea=1.0-land;
@@ -209,7 +211,7 @@ function createLandBorderFogMaterial() {
       }`,
     transparent: true,
     depthWrite: false,
-    depthTest: true,
+    depthTest: false,
   });
   return { material, mask, regionalMask, fallbackCoastTexture };
 }
@@ -630,11 +632,11 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
       <ambientLight intensity={2.1} color="#c7d6c4" />
       <directionalLight position={[-5, 7, 11]} intensity={3.1} color="#d7bb7d" />
       <pointLight position={[5, -3, 5]} intensity={1.6} color="#317f7e" />
-      {waterMaterial && <mesh position={[0, 0, -0.7]}>
+      {waterMaterial && <mesh position={[0, 0, SEA_PLANE_Z]}>
         <planeGeometry args={[80, 60]} />
         <primitive object={waterMaterial} attach="material" />
       </mesh>}
-      {ambient.cloudShadows && <mesh position={[0, 0, 1.08]}>
+      {ambient.cloudShadows && <mesh position={[0, 0, CLOUD_SHADOW_LAYER_Z]}>
         <planeGeometry args={[80, 60]} />
         <primitive object={cloudMaterial} attach="material" />
       </mesh>}
