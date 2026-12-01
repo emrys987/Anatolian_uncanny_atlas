@@ -14,14 +14,14 @@ import regionalGeo from '../data/geo/regions.geo.json';
 import { createRegionBoundaryPaths, createRegionGlowGeometries, createTurkeyBorderGeometries, terrainHeightAt } from '../map/buildTurkeyGeometry';
 import { clampBoundaryLineWidth, createAmbientParticleGeometry, createLandBorderFogTexture, createRegionalFogTexture, createRiverPaths, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, REGIONAL_FOG_PROFILE } from '../map/mapAmbience';
 import { toGeo, toWorld } from '../map/projection';
-import { CAMERA_TILT_FROM_TOP_DEGREES, CAMERA_TRANSITION_SECONDS, fitRegionBounds, getCameraPositionForTarget, getMapCameraBounds } from '../map/camera-bounds';
+import { fitRegionBounds, getMapCameraBounds } from '../map/camera-bounds';
 import { buildMapPins, getPinFanoutOffsets } from '../map/entity-pins';
-import { getSurfaceAnchorHeight, getSurfaceLayerOffsetCorrection } from '../map/world-anchors';
+import { getSurfaceAnchorHeight } from '../map/world-anchors';
 import { findMotifRecords } from '../map/motif-links';
 import { TerrainFromTextures } from '../map/TerrainFromTextures';
 import { terrainGrid, type TerrainHeightSampler } from '../map/terrain-sampler';
 import { loadCoastDistanceTexture } from '../map/coast-distance';
-import { getTerrainReliefScale, MIN_RELIEF_SCALE } from '../map/terrain-relief';
+import { CAMERA_MIN_DISTANCE, CAMERA_TILT_DEGREES, CAMERA_TWEEN_SECONDS, clampCameraTarget, easeInOutCubic, getCameraPosition, zoomCameraPoseAroundPoint, type CameraPose, type CameraTarget } from '../map/camera-rig';
 
 interface AtlasMapProps {
   records: readonly FolklorRecord[];
@@ -122,14 +122,14 @@ function createCloudShadowMaterial() {
 
 function createParticleMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uReliefScale: { value: MIN_RELIEF_SCALE } },
+    uniforms: { uTime: { value: 0 } },
     vertexShader: `
       attribute float aKind; attribute float aSeed; attribute float aTerrainHeight; attribute float aSurfaceOffset;
-      uniform float uTime; uniform float uReliefScale; varying vec3 vColor; varying float vAlpha;
+      uniform float uTime; varying vec3 vColor; varying float vAlpha;
       void main(){
         vec3 p=position;
         float drift=uTime*0.18+aSeed;
-        p.z=aTerrainHeight*uReliefScale+aSurfaceOffset+sin(drift*0.65)*0.06;
+        p.z=aTerrainHeight+aSurfaceOffset+sin(drift*0.65)*0.06;
         p.x+=sin(drift)*0.035; p.y+=cos(drift*0.83)*0.035;
         vec4 mv=modelViewMatrix*vec4(p,1.0);
         gl_Position=projectionMatrix*mv;
@@ -229,21 +229,28 @@ function createBoundaryLine(geometry: LineGeometry, material: LineMaterial) {
   return line;
 }
 
-function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, reliefScale }: {
+function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo }: {
   focusKey: string;
   activeRegion: RegionId | null;
   selectedRecord?: FolklorRecord;
   reducedMotion: boolean;
   heightAtGeo: (lat: number, lng: number) => number;
-  reliefScale: { current: number };
 }) {
-  const { camera, invalidate, size } = useThree();
+  const { camera, gl, invalidate, size } = useThree();
   const controls = useRef<MapControlsImpl>(null);
   const initialized = useRef(false);
   const movement = useRef<{ fromTarget: THREE.Vector3; toTarget: THREE.Vector3; fromDistance: number; toDistance: number; fromTilt: number; toTilt: number; elapsed: number } | null>(null);
+  const transitionGeneration = useRef(0);
   const aspect = Math.max(0.5, size.width / Math.max(1, size.height));
-  const tiltDegrees = activeRegion ? CAMERA_TILT_FROM_TOP_DEGREES : 0;
+  const tiltDegrees = activeRegion ? CAMERA_TILT_DEGREES : 0;
   const cameraBounds = getMapCameraBounds(aspect, terrainGrid.plane.width, terrainGrid.plane.height, tiltDegrees);
+  const maxDistance = Math.max(cameraBounds.maxDistance, cameraBounds.overviewDistance * 1.08);
+  const targetBounds = useMemo(() => ({
+    minX: terrainGrid.plane.centerX - terrainGrid.plane.width / 2,
+    maxX: terrainGrid.plane.centerX + terrainGrid.plane.width / 2,
+    minY: terrainGrid.plane.centerY - terrainGrid.plane.height / 2,
+    maxY: terrainGrid.plane.centerY + terrainGrid.plane.height / 2,
+  }), []);
   const focusedFeature = activeRegion ? regionalGeo.features.find((feature) => feature.properties.id === activeRegion) : null;
   const focusedCoordinates = useMemo(() => {
     if (!focusedFeature) return [] as [number, number][];
@@ -262,78 +269,190 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
 
   useEffect(() => {
     const targetGeo = selectedRecord?.geo ?? regions.find((region) => region.id === activeRegion)?.mapPosition ?? { lat: 39, lng: 35.8 };
-    const targetPoint = selectedRecord ? toWorld(targetGeo.lat, targetGeo.lng) : regionFit ? [regionFit.centerX, regionFit.centerY] as [number, number] : toWorld(targetGeo.lat, targetGeo.lng);
-    const targetHeight = heightAtGeo(targetGeo.lat, targetGeo.lng) * reliefScale.current;
-    const destinationTarget = new THREE.Vector3(targetPoint[0], targetPoint[1], targetHeight);
-    const distance = selectedRecord ? Math.max(10, regionFit?.distance ? Math.min(13.5, regionFit.distance * 0.72) : 13.5) : regionFit?.distance ?? cameraBounds.overviewDistance;
-    const cameraPosition = getCameraPositionForTarget(destinationTarget, distance, tiltDegrees);
+    const targetPoint = selectedRecord
+      ? toWorld(targetGeo.lat, targetGeo.lng)
+      : regionFit
+        ? [regionFit.centerX, regionFit.centerY] as [number, number]
+        : [terrainGrid.plane.centerX, terrainGrid.plane.centerY] as [number, number];
+    const [targetLatitude, targetLongitude] = toGeo(targetPoint[0], targetPoint[1]);
+    const targetHeight = heightAtGeo(targetLatitude, targetLongitude);
+    const destinationCoordinates = clampCameraTarget([targetPoint[0], targetPoint[1], targetHeight], targetBounds);
+    const destinationTarget = new THREE.Vector3(...destinationCoordinates);
+    const distance = selectedRecord
+      ? Math.max(CAMERA_MIN_DISTANCE, (regionFit?.distance ?? 8.5) * 0.62)
+      : regionFit
+        ? Math.max(CAMERA_MIN_DISTANCE, regionFit.distance * 1.14)
+        : cameraBounds.overviewDistance * 1.08;
+    const boundedDistance = Math.max(CAMERA_MIN_DISTANCE, Math.min(maxDistance, distance));
+    const control = controls.current;
+    const setPose = (target: THREE.Vector3, nextDistance: number, nextTilt: number) => {
+      const [x, y, z] = getCameraPosition({ target: [target.x, target.y, target.z], distance: nextDistance, tiltDegrees: nextTilt });
+      camera.position.set(x, y, z);
+      camera.lookAt(target);
+    };
+
+    transitionGeneration.current += 1;
+    const generation = transitionGeneration.current;
+    if (!control) return;
     if (!initialized.current || reducedMotion) {
-      camera.position.set(cameraPosition.x, cameraPosition.y, cameraPosition.z);
-      camera.lookAt(destinationTarget);
-      if (controls.current) {
-        controls.current.target.copy(destinationTarget);
-        controls.current.update();
-      }
-      initialized.current = true;
       movement.current = null;
+      control.enabled = false;
+      control.enableDamping = false;
+      control.target.copy(destinationTarget);
+      setPose(destinationTarget, boundedDistance, tiltDegrees);
+      control.update();
+      control.enableDamping = true;
+      control.enabled = true;
+      initialized.current = true;
       invalidate();
       return;
     }
-    const currentTarget = controls.current?.target ?? new THREE.Vector3();
-    const currentDistance = camera.position.distanceTo(currentTarget);
-    const currentOffset = camera.position.clone().sub(currentTarget);
-    const currentTilt = currentDistance > 0 ? (Math.acos(THREE.MathUtils.clamp(currentOffset.z / currentDistance, -1, 1)) * 180) / Math.PI : 0;
+
+    control.enabled = false;
+    control.enableDamping = false;
+    const currentTarget = control.target;
+    const currentDistance = Math.max(CAMERA_MIN_DISTANCE, camera.position.distanceTo(currentTarget));
+    const verticalOffset = camera.position.z - currentTarget.z;
+    const currentTilt = currentDistance > 0
+      ? (Math.acos(THREE.MathUtils.clamp(verticalOffset / currentDistance, -1, 1)) * 180) / Math.PI
+      : 0;
     movement.current = {
       fromTarget: currentTarget.clone(),
       toTarget: destinationTarget,
       fromDistance: currentDistance,
-      toDistance: distance,
+      toDistance: boundedDistance,
       fromTilt: currentTilt,
       toTilt: tiltDegrees,
       elapsed: 0,
     };
     invalidate();
-  }, [camera, focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, invalidate, size.width, size.height, cameraBounds.overviewDistance, regionFit]);
+
+    return () => {
+      if (transitionGeneration.current === generation) transitionGeneration.current += 1;
+    };
+  }, [camera, focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, invalidate, cameraBounds.overviewDistance, maxDistance, regionFit, targetBounds, tiltDegrees]);
+
+  useEffect(() => {
+    const element = gl.domElement;
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const hit = new THREE.Vector3();
+    const rayPoint = new THREE.Vector3();
+    const panCorrection = new THREE.Vector3();
+    const xPadding = (targetBounds.maxX - targetBounds.minX) * 0.08;
+    const yPadding = (targetBounds.maxY - targetBounds.minY) * 0.08;
+    const minX = targetBounds.minX - xPadding;
+    const maxX = targetBounds.maxX + xPadding;
+    const minY = targetBounds.minY - yPadding;
+    const maxY = targetBounds.maxY + yPadding;
+    const onControlsChange = () => {
+      const control = controls.current;
+      if (!control) return;
+      const x = THREE.MathUtils.clamp(control.target.x, minX, maxX);
+      const y = THREE.MathUtils.clamp(control.target.y, minY, maxY);
+      panCorrection.set(x - control.target.x, y - control.target.y, 0);
+      if (panCorrection.lengthSq() < 1e-12) return;
+      control.target.x = x;
+      control.target.y = y;
+      camera.position.add(panCorrection);
+      camera.lookAt(control.target);
+      invalidate();
+    };
+    const attachedControls = controls.current;
+    attachedControls?.addEventListener('change', onControlsChange);
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const control = controls.current;
+      if (!control?.enabled || movement.current) return;
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      if (!raycaster.ray.intersectPlane(ground, hit)) return;
+      const direction = raycaster.ray.direction;
+      for (let iteration = 0; iteration < 3; iteration += 1) {
+        const [latitude, longitude] = toGeo(hit.x, hit.y);
+        hit.z = heightAtGeo(latitude, longitude);
+        if (Math.abs(direction.z) < 1e-5) break;
+        const rayDistance = (hit.z - raycaster.ray.origin.z) / direction.z;
+        rayPoint.copy(raycaster.ray.at(rayDistance, rayPoint));
+        hit.copy(rayPoint);
+      }
+
+      const target = control.target;
+      const distance = camera.position.distanceTo(target);
+      const offsetZ = camera.position.z - target.z;
+      const pose: CameraPose = {
+        target: [target.x, target.y, target.z],
+        distance,
+        tiltDegrees: distance > 0 ? (Math.acos(THREE.MathUtils.clamp(offsetZ / distance, -1, 1)) * 180) / Math.PI : 0,
+      };
+      const zoomed = zoomCameraPoseAroundPoint(pose, [hit.x, hit.y, hit.z] as CameraTarget, event.deltaY, CAMERA_MIN_DISTANCE, maxDistance);
+      const clampedTarget = clampCameraTarget(zoomed.target, targetBounds);
+      const nextPose: CameraPose = { ...zoomed, target: clampedTarget };
+      const [x, y, z] = getCameraPosition(nextPose);
+      target.set(...clampedTarget);
+      camera.position.set(x, y, z);
+      camera.lookAt(target);
+      invalidate();
+    };
+
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+      attachedControls?.removeEventListener('change', onControlsChange);
+    };
+  }, [camera, gl, heightAtGeo, invalidate, maxDistance, targetBounds]);
 
   useFrame((_, delta) => {
     const motion = movement.current;
-    if (motion) {
+    if (motion && controls.current) {
       motion.elapsed += delta;
-      const progress = Math.min(1, motion.elapsed / CAMERA_TRANSITION_SECONDS);
-      const eased = 1 - (1 - progress) ** 3;
-      controls.current?.target.lerpVectors(motion.fromTarget, motion.toTarget, eased);
-      const distance = THREE.MathUtils.lerp(motion.fromDistance, motion.toDistance, eased);
-      const tilt = THREE.MathUtils.lerp(motion.fromTilt, motion.toTilt, eased);
-      reliefScale.current = getTerrainReliefScale(distance, cameraBounds.overviewDistance, 9);
-      const movingTarget = controls.current?.target;
-      if (movingTarget) {
-        const [latitude, longitude] = toGeo(movingTarget.x, movingTarget.y);
-        movingTarget.z = heightAtGeo(latitude, longitude) * reliefScale.current;
-        const nextCamera = getCameraPositionForTarget(movingTarget, distance, tilt);
-        camera.position.set(nextCamera.x, nextCamera.y, nextCamera.z);
+      const progress = Math.min(1, motion.elapsed / CAMERA_TWEEN_SECONDS);
+      const eased = easeInOutCubic(progress);
+      const movingTarget = controls.current.target;
+      movingTarget.set(
+        motion.fromTarget.x + (motion.toTarget.x - motion.fromTarget.x) * eased,
+        motion.fromTarget.y + (motion.toTarget.y - motion.fromTarget.y) * eased,
+        motion.fromTarget.z + (motion.toTarget.z - motion.fromTarget.z) * eased,
+      );
+      const distance = Math.exp(Math.log(motion.fromDistance) + (Math.log(motion.toDistance) - Math.log(motion.fromDistance)) * eased);
+      const tilt = motion.fromTilt + (motion.toTilt - motion.fromTilt) * eased;
+      const angle = (tilt * Math.PI) / 180;
+      camera.position.set(
+        movingTarget.x,
+        movingTarget.y - distance * Math.sin(angle),
+        movingTarget.z + distance * Math.cos(angle),
+      );
+      camera.lookAt(movingTarget);
+      if (progress === 1) {
+        const finalTarget = motion.toTarget;
+        const finalDistance = motion.toDistance;
+        const finalTilt = motion.toTilt;
+        const generation = transitionGeneration.current;
+        movement.current = null;
+        requestAnimationFrame(() => {
+          if (generation !== transitionGeneration.current) return;
+          const control = controls.current;
+          if (!control) return;
+          control.target.copy(finalTarget);
+          const [finalX, finalY, finalZ] = getCameraPosition({ target: [finalTarget.x, finalTarget.y, finalTarget.z], distance: finalDistance, tiltDegrees: finalTilt });
+          camera.position.set(finalX, finalY, finalZ);
+          camera.lookAt(finalTarget);
+          control.enableDamping = false;
+          control.update();
+          control.enableDamping = true;
+          control.enabled = true;
+          invalidate();
+        });
+      } else {
+        invalidate();
       }
-      if (progress === 1) movement.current = null;
-      else invalidate();
     }
-
-    const target = controls.current?.target;
-    if (!target) return;
-    if (!motion) {
-      const distance = camera.position.distanceTo(target);
-      reliefScale.current = getTerrainReliefScale(distance, cameraBounds.overviewDistance, 9);
-      const [latitude, longitude] = toGeo(target.x, target.y);
-      const targetHeight = heightAtGeo(latitude, longitude) * reliefScale.current;
-      const heightDelta = targetHeight - target.z;
-      if (Math.abs(heightDelta) > 0.0001) {
-        target.z = targetHeight;
-        camera.position.z += heightDelta;
-      }
-    }
-    camera.lookAt(target);
-    controls.current?.update();
   });
 
-  return <MapControls ref={controls} makeDefault enableRotate={false} enableDamping dampingFactor={0.09} enablePan={activeRegion === null} enableZoom minDistance={9} maxDistance={Math.max(cameraBounds.maxDistance, regionFit?.distance ?? 0)} screenSpacePanning />;
+  return <MapControls ref={controls} makeDefault enableRotate={false} enableDamping dampingFactor={0.09} enablePan enableZoom={false} minDistance={CAMERA_MIN_DISTANCE} maxDistance={maxDistance} screenSpacePanning />;
 }
 
 interface PositionedMapPin extends MapPin {
@@ -402,12 +521,11 @@ function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, matchingRec
   );
 }
 
-function TerrainHtmlAnchor({ position, baseHeight, offset, revealProgress, reliefScale, portal, zIndexRange, children }: {
+function TerrainHtmlAnchor({ position, baseHeight, offset, revealProgress, portal, zIndexRange, children }: {
   position: [number, number];
   baseHeight: number;
   offset: number;
   revealProgress: { current: number };
-  reliefScale: { current: number };
   portal: { current: HTMLDivElement };
   zIndexRange: [number, number];
   children: ReactNode;
@@ -415,11 +533,11 @@ function TerrainHtmlAnchor({ position, baseHeight, offset, revealProgress, relie
   const anchor = useRef<THREE.Group>(null);
   const [x, y] = position;
   useFrame(() => {
-    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current, reliefScale.current);
+    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current);
   });
 
   return (
-    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current, reliefScale.current)]}>
+    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, offset, revealProgress.current)]}>
       <Html center position={[0, 0, 0]} portal={portal} zIndexRange={zIndexRange} style={{ pointerEvents: 'auto' }}>
         {children}
       </Html>
@@ -427,21 +545,20 @@ function TerrainHtmlAnchor({ position, baseHeight, offset, revealProgress, relie
   );
 }
 
-function TerrainFanoutLeader({ origin, destination, baseHeight, revealProgress, reliefScale }: {
+function TerrainFanoutLeader({ origin, destination, baseHeight, revealProgress }: {
   origin: [number, number];
   destination: [number, number];
   baseHeight: number;
   revealProgress: { current: number };
-  reliefScale: { current: number };
 }) {
   const anchor = useRef<THREE.Group>(null);
   const [x, y] = destination;
   useFrame(() => {
-    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current, reliefScale.current);
+    if (anchor.current) anchor.current.position.z = getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current);
   });
 
   return (
-    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current, reliefScale.current)]}>
+    <group ref={anchor} position={[x, y, getSurfaceAnchorHeight(baseHeight, 0.08, revealProgress.current)]}>
       <Line
         points={[new THREE.Vector3(origin[0] - x, origin[1] - y, 0), new THREE.Vector3(0, 0, 0)]}
         color="#c8b27a"
@@ -456,31 +573,7 @@ function TerrainFanoutLeader({ origin, destination, baseHeight, revealProgress, 
 function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement } }) {
   const { camera, gl, scene, size } = useThree();
   const [heightSampler, setHeightSampler] = useState<TerrainHeightSampler | null>(null);
-  const reliefScale = useRef(MIN_RELIEF_SCALE);
-  const glowLayers = useRef<THREE.Group>(null);
-  const boundaryLayers = useRef<THREE.Group>(null);
-  const riverLayers = useRef<THREE.Group>(null);
-  const leyLineLayer = useRef<THREE.Group>(null);
   const readySent = useRef(false);
-  useFrame(() => {
-    const scale = reliefScale.current;
-    if (glowLayers.current) {
-      glowLayers.current.scale.z = scale;
-      glowLayers.current.position.z = getSurfaceLayerOffsetCorrection(scale, 0.065);
-    }
-    if (boundaryLayers.current) {
-      boundaryLayers.current.scale.z = scale;
-      boundaryLayers.current.position.z = getSurfaceLayerOffsetCorrection(scale, 0.045);
-    }
-    if (riverLayers.current) {
-      riverLayers.current.scale.z = scale;
-      riverLayers.current.position.z = getSurfaceLayerOffsetCorrection(scale, 0.018);
-    }
-    if (leyLineLayer.current) {
-      leyLineLayer.current.scale.z = scale;
-      leyLineLayer.current.position.z = getSurfaceLayerOffsetCorrection(scale, 0.16);
-    }
-  });
   const onHeightSamplerReady = useCallback((sampler: TerrainHeightSampler | null) => setHeightSampler(() => sampler), []);
   useEffect(() => {
     if (!heightSampler || readySent.current) return;
@@ -570,7 +663,6 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
     if (ambient.cloudShadows) cloudMaterial.uniforms['uTime']!.value = time;
     if (ambient.particles) {
       particleMaterial.uniforms['uTime']!.value = time;
-      particleMaterial.uniforms['uReliefScale']!.value = reliefScale.current;
     }
     landBorderFogMaterial.uniforms['uTime']!.value = ambient.fog ? getFogAnimationTime(time, reducedMotion) : 0;
     if (!reducedMotion && introReveal) revealProgress.current = Math.min(1, revealProgress.current + delta / 2.6);
@@ -640,9 +732,9 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         <primitive object={landBorderFogMaterial} attach="material" />
       </mesh>
       <Suspense fallback={null}>
-        <TerrainFromTextures revealProgress={revealProgress} reliefScale={reliefScale} globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH} reducedMotion={reducedMotion} onHeightSamplerReady={onHeightSamplerReady} coastDistanceTexture={coastTexture} />
+        <TerrainFromTextures revealProgress={revealProgress} globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH} reducedMotion={reducedMotion} onHeightSamplerReady={onHeightSamplerReady} coastDistanceTexture={coastTexture} />
       </Suspense>
-      <group ref={glowLayers} scale={[1, 1, MIN_RELIEF_SCALE]}>
+      <group>
         {regionGlowMeshes.map((mesh, index) => <primitive
           key={`region-glow-${index}`}
           object={mesh}
@@ -656,16 +748,16 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         />)}
         {dimRegionMeshes.map((mesh, index) => <primitive key={`region-dim-${index}`} object={mesh} />)}
       </group>
-      <group ref={boundaryLayers} scale={[1, 1, MIN_RELIEF_SCALE]}>
+      <group>
         {coastLines.map((line, index) => <primitive key={`coast-${index}`} object={line} />)}
         {regionLines.map((line, index) => <primitive key={`region-boundary-${index}`} object={line} />)}
         {activeRegionLines.map((line, index) => <primitive key={`region-highlight-${index}`} object={line} />)}
       </group>
-      <group ref={riverLayers} scale={[1, 1, MIN_RELIEF_SCALE]}>
+      <group>
         {rivers.map((river) => <Line key={river.id} points={river.points} color="#8bb7b2" lineWidth={1.35} transparent opacity={0.72} />)}
       </group>
       {ambient.particles && <points geometry={particles} material={particleMaterial} frustumCulled={false} />}
-      <group ref={leyLineLayer} scale={[1, 1, MIN_RELIEF_SCALE]}>
+      <group>
         {leyLineGeometry && <lineSegments geometry={leyLineGeometry}><lineBasicMaterial color="#d0b372" transparent opacity={0.54} /></lineSegments>}
       </group>
 
@@ -677,7 +769,6 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
           baseHeight={heightAtGeo(region.mapPosition.lat, region.mapPosition.lng)}
           offset={0.31}
           revealProgress={revealProgress}
-          reliefScale={reliefScale}
           portal={overlayTarget}
           zIndexRange={[80, 10]}
         >
@@ -693,13 +784,12 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         const baseHeight = heightAtGeo(pin.latitude, pin.longitude);
         const hasFanout = Math.hypot(x - originX, y - originY) > 0.01;
         return <Fragment key={`${activeRegion}:${pin.id}`}>
-          {hasFanout && <TerrainFanoutLeader origin={[originX, originY]} destination={[x, y]} baseHeight={baseHeight} revealProgress={revealProgress} reliefScale={reliefScale} />}
+          {hasFanout && <TerrainFanoutLeader origin={[originX, originY]} destination={[x, y]} baseHeight={baseHeight} revealProgress={revealProgress} />}
           <TerrainHtmlAnchor
             position={[x, y]}
             baseHeight={baseHeight}
             offset={0.19}
             revealProgress={revealProgress}
-            reliefScale={reliefScale}
             portal={overlayTarget}
             zIndexRange={[90, 20]}
           >
@@ -708,7 +798,7 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         </Fragment>;
       })}
 
-      <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} reliefScale={reliefScale} />
+      <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} />
     </>
   );
 }

@@ -18,4 +18,23 @@
 
 ## Sonuçlar
 
-Uygulama fazları ilerledikçe bu bölüme değişen ölçümler, test komutları ve sonuçları eklenecek. Doğrulanmayan görsel veya performans kriterleri tamamlandı olarak işaretlenmeyecek.
+### Faz 1 — kamera rig'i ve sabit arazi ölçeği
+
+- `FocusRig` artık tek kamera geçiş akışını yürütüyor: 1,1 sn simetrik `easeInOutCubic`, logaritmik mesafe, 30° bölge eğimi. Bölge/konum hedefinin yüksekliği geçiş başında bir kez örnekleniyor; kamera hareketi boyunca yeniden hesaplanmıyor.
+- Kontroller geçiş boyunca kapalı ve damping kapalı; bitişte hedef senkronize edilip `update()` bir kez çağrılıyor. Kare döngüsünde `controls.update()` çağrısı kalmadı.
+- Pan sürekli açık. Tekerlek yakınlaştırması imleç altındaki arazi noktasını koruyacak şekilde uygulanıyor; harita hedefi tüm pan/zoom yollarında bbox'ın %8 dış payına sıkıştırılıyor. En yakın mesafe 6.
+- Kamera mesafesine bağlı arazi ve katman ölçekleri kaldırıldı. Overlay, parçacık ve pinler artık ölçeklenmemiş yükseklik kullanıyor. Mevcut GPU coast fade'i CPU örnekleyicide henüz bulunmuyor; kıyıdaki küçük yükseklik farkı Faz 2'de tek yükseklik kaynağına geçerken giderilecek. Eski statik yükseklik eğrisi ve bölgesel Ağrı düzeltmesi de Faz 2 kapsamına bırakıldı.
+- Yeni `tests/camera-rig.test.ts`: ease eğrisi ve süre, log mesafe monotonluğu, açı/konum, imleç sabitlemeli zoom, mesafe limitleri, hedef sınırı ve NaN ilerleme kontrolü.
+- `npx tsc --noEmit`: geçti.
+- `npm test`: 39 dosya, 147 test geçti. Testlerin var olan 8-bit/prosedürel yükseklik çıktısı uyarıları ve Three.js CommonJS deprecation uyarıları görüldü.
+- `npm run build`: başarılı. Önceden görülen büyük Three.js/harita bundle uyarısı sürüyor.
+- Kaynak taraması: `reliefScale`, `MIN_RELIEF_SCALE`, `MAX_RELIEF_SCALE`, `getTerrainReliefScale`, `uReliefScale` ve kare içi `controls.update` kullanımı kalmadı.
+- Görsel kamera geçişi bu fazda canlı tarayıcıda doğrulanmadı; mevcut gömülü tarayıcı WebGL fallback'inde kalıyor. Son ekran görüntüsü ölçütleri Faz 7'de tekrar denenecek.
+
+### Uygulama günlüğü
+
+- Faz 0 — ölçüm ve temiz başlangıç kontrol noktası (`aebc9a9`).
+- Faz 1 — kamera rig'i uygulandı; doğrulama tamamlandı, faz commit'i bekliyor.
+- Faz 2–7 — sırada.
+
+Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.

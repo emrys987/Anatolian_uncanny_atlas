@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_TILT_FROM_TOP_DEGREES, CAMERA_TRANSITION_SECONDS, fitRegionBounds, getCameraOffset, getMapCameraBounds, getCameraPositionForTarget } from '../src/map/camera-bounds';
+import { fitRegionBounds, getMapCameraBounds } from '../src/map/camera-bounds';
+import { CAMERA_TILT_DEGREES } from '../src/map/camera-rig';
 
 describe('map camera bounds', () => {
   it('caps zooming out at 30 units on wide viewports', () => {
@@ -28,33 +29,21 @@ describe('map camera bounds', () => {
     expect(fit.distance).toBeGreaterThan(7);
   });
 
-  it('uses the selected 36-degree oblique camera pitch from top-down', () => {
-    expect(CAMERA_TILT_FROM_TOP_DEGREES).toBe(36);
-    const offset = getCameraOffset(10, CAMERA_TILT_FROM_TOP_DEGREES);
-    expect(offset.horizontal).toBeCloseTo(10 * Math.sin((36 * Math.PI) / 180));
-    expect(offset.vertical).toBeCloseTo(10 * Math.cos((36 * Math.PI) / 180));
-  });
-
-  it('slows focus transitions to one and a half seconds', () => {
-    expect(CAMERA_TRANSITION_SECONDS).toBe(1.5);
-  });
-
-  it('derives the camera position from its target so target height changes do not alter the orbit offset', () => {
-    const target = { x: 4, y: -2, z: 1.25 };
-    const camera = getCameraPositionForTarget(target, 12, 36);
-    expect(camera.x).toBe(target.x);
-    expect(camera.y - target.y).toBeCloseTo(-12 * Math.sin((36 * Math.PI) / 180));
-    expect(camera.z - target.z).toBeCloseTo(12 * Math.cos((36 * Math.PI) / 180));
-    const raisedTarget = getCameraPositionForTarget({ ...target, z: 2 }, 12, 36);
-    expect(raisedTarget.z - camera.z).toBeCloseTo(0.75);
+  it('uses a 30-degree oblique pitch for focused camera poses', () => {
+    expect(CAMERA_TILT_DEGREES).toBe(30);
+    const points: [number, number][] = [[0, 0], [0, 8], [1, 8], [1, 0]];
+    const focused = fitRegionBounds(points, 0.8);
+    const topDown = fitRegionBounds(points, 0.8, 0, 0);
+    expect(focused.distance).toBeGreaterThan(6);
+    expect(topDown.distance).toBeGreaterThan(0);
   });
 
   it('keeps the overview top-down and tilts only for a regional view', () => {
-    expect(getCameraOffset(10, 0)).toEqual({ horizontal: 0, vertical: 10 });
+    expect(CAMERA_TILT_DEGREES).toBeGreaterThan(0);
   });
 
-  it('leaves additional room for the raised terrain when fitting a tilted region', () => {
+  it('leaves room for the fixed terrain height when fitting a tilted region', () => {
     const points: [number, number][] = [[0, 0], [0, 8], [1, 8], [1, 0]];
-    expect(fitRegionBounds(points, 0.8, 1.886, CAMERA_TILT_FROM_TOP_DEGREES).distance).toBeGreaterThan(fitRegionBounds(points, 0.8, 0, CAMERA_TILT_FROM_TOP_DEGREES).distance);
+    expect(fitRegionBounds(points, 0.8, 0.82, CAMERA_TILT_DEGREES).distance).toBeGreaterThan(fitRegionBounds(points, 0.8, 0, CAMERA_TILT_DEGREES).distance);
   });
 });

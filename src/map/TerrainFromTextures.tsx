@@ -3,14 +3,13 @@ import { useEffect, useMemo, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import type { TerrainHeightSampler } from './terrain-sampler';
 import { adjustHeightmapForRegionalRelief, createTerrainHeightSampler, readHeightmapPixels, TERRAIN_HEIGHT, terrainGrid } from './terrain-sampler';
-import { MAX_RELIEF_SCALE, MIN_RELIEF_SCALE, TERRAIN_HEIGHT_EXPONENT } from './terrain-relief';
+import { TERRAIN_HEIGHT_EXPONENT } from './terrain-relief';
 import { createTexturedTerrainGeometry } from './buildTurkeyGeometry';
 import { getFogAnimationTime } from './mapAmbience';
 import { COAST_DISTANCE_RANGE_PIXELS, COAST_TERRAIN_FEATHER_PIXELS } from './coast-distance';
 
 interface TerrainFromTexturesProps {
   revealProgress: MutableRefObject<number>;
-  reliefScale: MutableRefObject<number>;
   globalFogStrength: number;
   reducedMotion: boolean;
   onHeightSamplerReady: (sampler: TerrainHeightSampler | null) => void;
@@ -21,7 +20,6 @@ interface DisplacementUniforms {
   uBiome?: { value: THREE.Texture };
   uCoastDistance?: { value: THREE.Texture };
   uScale?: { value: number };
-  uReliefScale?: { value: number };
   uGlobalFogStrength?: { value: number };
   uGlobalFogTime?: { value: number };
 }
@@ -55,7 +53,6 @@ export function createDisplacementMaterial(colorTexture: THREE.Texture, heightTe
     shader.uniforms['uCoastFeatherPixels'] = { value: COAST_TERRAIN_FEATHER_PIXELS };
     shader.uniforms['uBiome'] = { value: biomeTexture };
     shader.uniforms['uScale'] = { value: 1 };
-    shader.uniforms['uReliefScale'] = { value: MIN_RELIEF_SCALE };
     shader.uniforms['uHeightExponent'] = { value: TERRAIN_HEIGHT_EXPONENT };
     shader.uniforms['uGlobalFogStrength'] = { value: globalFogStrength };
     shader.uniforms['uGlobalFogTime'] = { value: 0 };
@@ -65,7 +62,7 @@ export function createDisplacementMaterial(colorTexture: THREE.Texture, heightTe
     shader.uniforms['uPlaneSize'] = { value: new THREE.Vector2(terrainGrid.plane.width, terrainGrid.plane.height) };
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
-      '#include <common>\nuniform sampler2D uHeight;\nuniform sampler2D uCoastDistance;\nuniform float uCoastDistanceRangePixels;\nuniform float uCoastFeatherPixels;\nuniform float uScale;\nuniform float uReliefScale;\nuniform float uHeightExponent;\nuniform float uTerrainHeight;\nuniform vec2 uHeightTexel;\nuniform vec2 uPlaneSize;\n' +
+      '#include <common>\nuniform sampler2D uHeight;\nuniform sampler2D uCoastDistance;\nuniform float uCoastDistanceRangePixels;\nuniform float uCoastFeatherPixels;\nuniform float uScale;\nuniform float uHeightExponent;\nuniform float uTerrainHeight;\nuniform vec2 uHeightTexel;\nuniform vec2 uPlaneSize;\n' +
         'float sampleTerrainElevation(vec2 sampleUv){float rawHeight=pow(max(texture2D(uHeight,sampleUv).r,0.0),uHeightExponent);float signedCoastPixels=(texture2D(uCoastDistance,sampleUv).b*2.0-1.0)*uCoastDistanceRangePixels;float coastFade=smoothstep(0.0,uCoastFeatherPixels,signedCoastPixels);return rawHeight*coastFade;}',
     );
     shader.vertexShader = shader.vertexShader.replace(
@@ -76,7 +73,7 @@ export function createDisplacementMaterial(colorTexture: THREE.Texture, heightTe
         'float rightHeight = sampleTerrainElevation(uv + vec2(uHeightTexel.x, 0.0));\n' +
         'float downHeight = sampleTerrainElevation(uv - vec2(0.0, uHeightTexel.y));\n' +
         'float upHeight = sampleTerrainElevation(uv + vec2(0.0, uHeightTexel.y));\n' +
-        'float reliefAmount = uScale * uReliefScale;\n' +
+        'float reliefAmount = uScale;\n' +
         'float heightDx = ((rightHeight - leftHeight) * uTerrainHeight * reliefAmount) / (2.0 * uHeightTexel.x * uPlaneSize.x);\n' +
         'float heightDy = ((upHeight - downHeight) * uTerrainHeight * reliefAmount) / (2.0 * uHeightTexel.y * uPlaneSize.y);\n' +
         'transformed.z += centerHeight * reliefAmount * uTerrainHeight;\n' +
@@ -104,7 +101,7 @@ export function createDisplacementMaterial(colorTexture: THREE.Texture, heightTe
   return { material, shaderRef };
 }
 
-export function TerrainFromTextures({ revealProgress, reliefScale, globalFogStrength, reducedMotion, onHeightSamplerReady, coastDistanceTexture }: TerrainFromTexturesProps) {
+export function TerrainFromTextures({ revealProgress, globalFogStrength, reducedMotion, onHeightSamplerReady, coastDistanceTexture }: TerrainFromTexturesProps) {
   const textures = useLoader(THREE.TextureLoader, [...texturePaths]);
   const colorTexture = textures[0]!;
   const heightTexture = textures[1]!;
@@ -138,7 +135,7 @@ export function TerrainFromTextures({ revealProgress, reliefScale, globalFogStre
   const geometry = useMemo(() => {
     const nextGeometry = createTexturedTerrainGeometry();
     nextGeometry.computeBoundingSphere();
-    if (nextGeometry.boundingSphere) nextGeometry.boundingSphere.radius += TERRAIN_HEIGHT * MAX_RELIEF_SCALE;
+    if (nextGeometry.boundingSphere) nextGeometry.boundingSphere.radius += TERRAIN_HEIGHT;
     return nextGeometry;
   }, []);
   const { material, shaderRef } = useMemo(
@@ -224,7 +221,6 @@ export function TerrainFromTextures({ revealProgress, reliefScale, globalFogStre
   useFrame((state) => {
     const uniforms = shaderRef.current?.uniforms;
     if (uniforms?.uScale) uniforms.uScale.value = revealProgress.current;
-    if (uniforms?.uReliefScale) uniforms.uReliefScale.value = reliefScale.current;
     if (uniforms?.uGlobalFogStrength) uniforms.uGlobalFogStrength.value = globalFogStrength;
     if (uniforms?.uGlobalFogTime) uniforms.uGlobalFogTime.value = getFogAnimationTime(state.clock.elapsedTime, reducedMotion);
   });
