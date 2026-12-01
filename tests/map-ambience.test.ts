@@ -21,7 +21,7 @@ describe('map ambience', () => {
     texture.dispose();
   });
 
-  it('keeps a still gray border fog while disabling moving ambience for reduced motion', () => {
+  it('keeps still border fog while disabling moving ambience for reduced motion', () => {
     const layers = getAmbientLayerState(true);
     expect(layers.fog).toBe(true);
     expect(Object.entries(layers).filter(([layer]) => layer !== 'fog').every(([, enabled]) => enabled === false)).toBe(true);
@@ -37,7 +37,7 @@ describe('map ambience', () => {
     expect(LAND_BORDER_FOG_PROFILE.coreStrength).toBe(0.95);
     expect(LAND_BORDER_FOG_PROFILE.middleStrength).toBe(0.72);
     expect(LAND_BORDER_FOG_PROFILE.outerStrength).toBe(0.5);
-    expect(GLOBAL_TERRAIN_FOG_STRENGTH).toBe(0.38);
+    expect(GLOBAL_TERRAIN_FOG_STRENGTH).toBe(0.14);
     expect(REGIONAL_FOG_PROFILE.easternStrength).toBe(0.46);
     expect(REGIONAL_FOG_PROFILE.coastalStrength).toBe(0.48);
     expect(LAND_BORDER_FOG_LAYER_Z).toBeGreaterThan(-0.7);

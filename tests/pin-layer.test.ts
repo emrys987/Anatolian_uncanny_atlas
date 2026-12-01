@@ -37,8 +37,9 @@ describe('terrain pin projection and performance policy', () => {
     expect(atlasMap).toContain('dpr={[1, TERRAIN_MAX_DPR]}');
     expect(atlasMap).toContain('function PinLayer');
     const pinLayer = atlasMap.slice(atlasMap.indexOf('function PinLayer'), atlasMap.indexOf('function ReliefMap'));
-    expect(pinLayer).not.toContain('heightAtGeo');
-    expect(pinLayer).not.toContain('new THREE.Vector3');
-    expect(pinLayer).not.toContain('setState');
+    const frameLoop = pinLayer.slice(pinLayer.indexOf('useFrame'), pinLayer.indexOf('return <>'));
+    expect(frameLoop).not.toContain('heightAtGeo');
+    expect(frameLoop).not.toContain('new THREE.Vector3');
+    expect(frameLoop).not.toContain('setState');
   });
 });

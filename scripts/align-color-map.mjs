@@ -11,9 +11,24 @@ const edgeMarginRatio = 0.005;
 const seaColor = [6, 14, 18];
 const landFallbackColor = [72, 77, 62];
 const albedoReferenceLuminance = 120;
+const sagePalette = [125, 138, 106];
+const siennaPalette = [169, 122, 82];
+const slatePalette = [111, 116, 114];
 
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
+}
+
+/** Keeps the source painting intact while nudging its main hues toward the subdued atlas palette. */
+export function gradeMutedCartographicColor(red, green, blue, luminance) {
+  const palette = green >= red * 1.02 && green >= blue * 1.02
+    ? sagePalette
+    : red > green * 1.08 && green > blue * 1.02
+      ? siennaPalette
+      : slatePalette;
+  const channels = [red, green, blue];
+  const originalLuminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+  return channels.map((channel, index) => (luminance + (channel - originalLuminance) * 0.75) * 0.88 + (palette[index] ?? 0) * 0.12);
 }
 
 /** Removes broad baked hillshade and lowers paint saturation without sampling sea pixels. */
@@ -100,11 +115,11 @@ export function flattenReliefShading(rgba, width, height, landMask, radius = 24)
     const luminance = (rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722;
     const reliefRatio = clamp(albedoReferenceLuminance / Math.max(1, blurredLuminance[pixel] ?? albedoReferenceLuminance), 0.55, 1.65);
     const flattenedLuminance = luminance * reliefRatio;
-    for (let channel = 0; channel < 3; channel += 1) {
-      const original = rgba[offset + channel] ?? 0;
-      const desaturated = flattenedLuminance + (original - luminance) * 0.75;
-      output[offset + channel] = Math.round(clamp(desaturated, 0, 255));
-    }
+    const originalRed = rgba[offset] ?? 0;
+    const originalGreen = rgba[offset + 1] ?? 0;
+    const originalBlue = rgba[offset + 2] ?? 0;
+    const graded = gradeMutedCartographicColor(originalRed, originalGreen, originalBlue, flattenedLuminance);
+    for (let channel = 0; channel < 3; channel += 1) output[offset + channel] = Math.round(clamp(graded[channel] ?? 0, 0, 255));
     output[offset + 3] = 255;
   }
   return output;

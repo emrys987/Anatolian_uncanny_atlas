@@ -35,7 +35,7 @@ export const LAND_BORDER_FOG_PROFILE = Object.freeze({
   middleStrength: 0.72,
   outerStrength: 0.5,
 });
-export const GLOBAL_TERRAIN_FOG_STRENGTH = 0.38;
+export const GLOBAL_TERRAIN_FOG_STRENGTH = 0.14;
 export const SEA_PLANE_Z = -0.3;
 export const LAND_BORDER_FOG_LAYER_Z = RELIEF_MAX + 0.34;
 export const CLOUD_SHADOW_LAYER_Z = RELIEF_MAX + 0.38;

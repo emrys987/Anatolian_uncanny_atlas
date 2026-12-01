@@ -77,9 +77,21 @@
   - Yeni testler, per-marker Html/Line olmadığı, talep üzerine çizim, DPR sınırı, ekran projeksiyonu ve p95/DPR politikalarını doğruluyor.
   - `npx tsc --noEmit`: geçti.
   - `npm test`: 43 dosya, 155 test geçti.
-  - `npm run build`: geçti; AtlasMap 454,12 kB, Three.js vendor 752,41 kB. Three.js vendor 500 kB uyarısını aşıyor.
+  - `npm run build`: geçti; AtlasMap 454,28 kB, Three.js vendor 752,41 kB. Three.js vendor 500 kB uyarısını aşıyor.
   - Görsel kontrol denemesinde Codex gömülü tarayıcısı WebGL'i başlatamadı ve uygulamanın yedek ekranına geçti. Bu ortamda canlı çizim, p95 performansı ve ekran görüntüleri doğrulanamadı.
 - Faz 7 — kartografik renk cilası ve teslim raporu.
-  - Sırada.
+  - Albedo build adımı 24 px düşük geçiren luminance dengelemesini ve %25 doygunluk azaltımını koruyor; yeşil, sienna ve kayrak tonlarına %12 hafif palet yaklaştırması eklendi. `public/terrain/turkey-color.png` 4096×1728 olarak yeniden üretildi.
+  - Arazi/aktif bölge sınırlarında antik altın rengi `#c9b383` değerine yaklaştırıldı. Genel arazi sisi gücü 0,38'den 0,14'e indirildi ve sis rengi adaçayı tonuna çekildi; bölge dışı katmanlı sınır sisi korundu.
+  - Reduced-motion mevcut akışta geçiş tween'ini atlıyor, su/bulut/parçacık animasyonlarını kapatıyor ve sisi sabitliyor. Fallback ve hikâye düğmelerinin testleri yeşil.
+  - `npx tsc --noEmit`: geçti.
+  - `npm test`: 43 dosya, 155 test geçti.
+  - `npm run build`: geçti. AtlasMap 454,28 kB; Three.js vendor 752,41 kB ve 500 kB uyarısını aşıyor.
+  - Canlı WebGL tarayıcıda başlatılamadığı için overview/geçiş/bölge/yakın zoom ekran görüntüleri `docs/3d-relief/sonra-*.png` olarak üretilemedi. Görsel kabul maddeleri insan doğrulaması bekliyor; bu ortamda tamamlandı olarak işaretlenmiyor.
+
+### Kabul ölçütü durumu
+
+- Kod/test ile doğrulandı: TypeScript, tüm testler ve üretim build'i; relief ölçek hack'lerinin ve Line2/tessellated overlay'lerin kaldırılması; 10.000 örneklik CPU/shader-model yükseklik paritesi; sabit 198.397 vertex ağ; deniz/sis düzlemlerinin yükseklik ve derinlik kuralları; 4096 px albedo; demand render ve reduced-motion akışı; pin/crest butonlarının aria/fallback akışı.
+- Tarayıcı/insan görsel doğrulaması bekliyor: genel/orta geçiş/bölge/yakın zoom görünüşü, kıyı sürekliliği ve renk/ışık sonucu; gerçek renderer draw-call/p95 FPS gözlemi. `?debug=terrain` bu değerleri canlı WebGL bağlamında gösterecek.
+- Teknik kalan risk: Three.js vendor chunk 752,41 kB ile Vite'ın 500 kB uyarısını aşıyor. Kaynak albedo 2730×1536; 4096×1728 çıktı yeni resim ayrıntısı üretmiyor.
 
 Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.
