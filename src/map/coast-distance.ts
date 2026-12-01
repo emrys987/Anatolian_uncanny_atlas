@@ -6,6 +6,15 @@ const DISTANCE_WEIGHTS: readonly [number, number, number][] = [
   [2, 2, 8], [-2, 2, 8], [3, 0, 9], [0, 3, 9], [3, 1, 10], [1, 3, 10],
   [3, 2, 11], [2, 3, 11], [-3, 1, 10], [-1, 3, 10], [-3, 2, 11], [-2, 3, 11],
 ];
+export const COAST_DISTANCE_RANGE_PIXELS = 8;
+// The terrain mesh's longest edge spans about 4.4 map pixels. A six-pixel
+// coast ramp keeps at least one interior vertex inside the transition zone.
+export const COAST_TERRAIN_FEATHER_PIXELS = 6;
+
+export function getTerrainCoastFade(signedDistancePixels: number): number {
+  const progress = THREE.MathUtils.clamp(signedDistancePixels / COAST_TERRAIN_FEATHER_PIXELS, 0, 1);
+  return progress * progress * (3 - 2 * progress);
+}
 
 /** Two-pass chamfer distance transform; land pixels are the zero-distance seeds. */
 export function createChamferDistanceField(landMask: Uint8Array, width: number, height: number): Float32Array {
@@ -36,27 +45,68 @@ export function createChamferDistanceField(landMask: Uint8Array, width: number, 
   return distances;
 }
 
-/** Packs normalized coast distance in R and land coverage in G for map shaders. */
+/** Positive values are inland; negative values are offshore, in map pixels. */
+export function createSignedCoastDistanceField(landMask: Uint8Array, width: number, height: number): Float32Array {
+  if (landMask.length !== width * height || width < 1 || height < 1) {
+    throw new Error('Land mask dimensions do not match its pixel array.');
+  }
+  const seaMask = new Uint8Array(landMask.length);
+  for (let index = 0; index < landMask.length; index += 1) seaMask[index] = landMask[index] ? 0 : 255;
+  const distanceToLand = createChamferDistanceField(landMask, width, height);
+  const distanceToSea = createChamferDistanceField(seaMask, width, height);
+  const signedDistances = new Float32Array(landMask.length);
+  for (let index = 0; index < landMask.length; index += 1) {
+    signedDistances[index] = landMask[index]
+      ? (distanceToSea[index] ?? 0) / 3
+      : -(distanceToLand[index] ?? 0) / 3;
+  }
+  return signedDistances;
+}
+
+/** Packs normalized offshore distance in R, land coverage in G, and signed coast distance in B. */
 export function createCoastTextureData(landMask: Uint8Array, width: number, height: number): Uint8Array {
   if (landMask.length !== width * height) {
     throw new Error('Land mask dimensions do not match its pixel array.');
   }
 
   const distances = createChamferDistanceField(landMask, width, height);
+  const seaMask = new Uint8Array(landMask.length);
+  for (let index = 0; index < landMask.length; index += 1) seaMask[index] = landMask[index] ? 0 : 255;
+  const distanceToSea = createChamferDistanceField(seaMask, width, height);
   let maxDistance = 0;
   for (const distance of distances) if (distance > maxDistance && Number.isFinite(distance)) maxDistance = distance;
 
-  const data = new Uint8Array(distances.length * 2);
+  const data = new Uint8Array(distances.length * 4);
   const scale = maxDistance > 0 ? 255 / maxDistance : 0;
   for (let index = 0; index < distances.length; index += 1) {
-    data[index * 2] = Math.round((distances[index] ?? 0) * scale);
-    data[index * 2 + 1] = landMask[index] ? 255 : 0;
+    const offset = index * 4;
+    const signedDistance = THREE.MathUtils.clamp(landMask[index]
+      ? (distanceToSea[index] ?? 0) / 3
+      : -(distances[index] ?? 0) / 3, -COAST_DISTANCE_RANGE_PIXELS, COAST_DISTANCE_RANGE_PIXELS);
+    data[offset] = Math.round((distances[index] ?? 0) * scale);
+    data[offset + 1] = landMask[index] ? 255 : 0;
+    data[offset + 2] = Math.round((0.5 + signedDistance / (2 * COAST_DISTANCE_RANGE_PIXELS)) * 255);
+    data[offset + 3] = 255;
   }
   return data;
 }
 
+export function createCoastDistanceTexture(data: Uint8Array, width: number, height: number): THREE.DataTexture {
+  if (data.length !== width * height * 4) throw new Error('Coast texture data must use four channels at the requested dimensions.');
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.flipY = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function imageToCoastTexture(image: HTMLImageElement): THREE.DataTexture {
-  const width = Math.min(1024, image.naturalWidth || image.width);
+  const width = image.naturalWidth || image.width;
   const height = Math.max(1, Math.round(width * (image.naturalHeight || image.height) / (image.naturalWidth || image.width)));
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -78,14 +128,7 @@ function imageToCoastTexture(image: HTMLImageElement): THREE.DataTexture {
   }
   const data = createCoastTextureData(landMask, width, height);
 
-  const texture = new THREE.DataTexture(data, width, height, THREE.RGFormat, THREE.UnsignedByteType);
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.generateMipmaps = false;
-  texture.needsUpdate = true;
-  return texture;
+  return createCoastDistanceTexture(data, width, height);
 }
 
 export function loadCoastDistanceTexture(source = '/terrain/turkey-silhouette.png'): Promise<THREE.DataTexture> {

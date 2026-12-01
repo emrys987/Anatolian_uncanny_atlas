@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
 import turkeyGeo from '../src/data/geo/turkey.geo.json';
 import { createGeoBounds, rasterizeGeometryMask } from '../scripts/geo-bounds.mjs';
-import { createFallbackElevations, normalizeElevations, sampleBilinear } from '../scripts/heightmap-core.mjs';
+import { createFallbackElevations, normalizeElevations, normalizeSrtmElevations, sampleBilinear } from '../scripts/heightmap-core.mjs';
 import { buildHeightmap, sampleDemSources } from '../scripts/build-heightmap.mjs';
 import regionalGeo from '../src/data/geo/regions.geo.json';
 import { buildBiomePixels, BIOME_PALETTES } from '../scripts/build-biome-map.mjs';
@@ -50,6 +50,13 @@ describe('height sampling and fallback', () => {
     expect([...normalizeElevations(new Float32Array([-100, 0, 100, 500]), new Uint8Array([255, 255, 255, 0]))]).toEqual([0, 128, 255, 0]);
   });
 
+  it('maps real SRTM meters to a fixed 0–5200m range instead of stretching each tile to its own maximum', () => {
+    const elevations = new Float32Array([-100, 0, 1300, 2600, 5200, 6000, Number.NaN]);
+    const landMask = new Uint8Array([255, 255, 255, 255, 255, 255, 255]);
+
+    expect([...normalizeSrtmElevations(elevations, landMask)]).toEqual([0, 0, 64, 128, 255, 255, 0]);
+  });
+
   it('paints all seven regional biome palettes on the shared Turkey raster and leaves sea transparent', () => {
     const grid = createGeoBounds(turkeyGeo, 256);
     const rgba = buildBiomePixels(regionalGeo, turkeyGeo, grid);
@@ -75,7 +82,7 @@ describe('height sampling and fallback', () => {
     };
     const [seaX, seaY] = grid.geoToPixel(36.1, 26.4);
 
-    expect(sampleGeo(39.7, 43.0)).toBeGreaterThan(sampleGeo(38.8, 33.2));
+    expect(sampleGeo(39.7, 44.3)).toBeGreaterThan(sampleGeo(38.8, 33.2));
     expect(fallback[Math.round(seaY) * grid.width + Math.round(seaX)]).toBe(0);
   });
 
@@ -102,10 +109,10 @@ describe('height sampling and fallback', () => {
     ], grid, new Uint8Array([255, 255, 255]));
 
     expect(result.coverageRatio).toBe(1);
-    expect([...result.values]).toEqual([0, 23, 255]);
+    expect([...result.values]).toEqual([5, 5, 10]);
   });
 
-  it('excludes uncovered land pixels from elevation normalization', async () => {
+  it('rejects a DEM that leaves more than one tenth of one percent of land uncovered', async () => {
     const source = {
       width: 2,
       height: 2,
@@ -122,10 +129,7 @@ describe('height sampling and fallback', () => {
       height: 1,
       pixelToGeo: (x: number) => [40.5, 30.5 + (x - 0.5)],
     };
-    const result = await sampleDemSources([source], grid, new Uint8Array([255, 255, 255]));
-
-    expect(result.coverageRatio).toBeCloseTo(2 / 3);
-    expect([...result.values]).toEqual([0, 255, 0]);
+    await expect(sampleDemSources([source], grid, new Uint8Array([255, 255, 255]))).rejects.toThrow(/99\.9%/u);
   });
 });
 

@@ -1,5 +1,6 @@
 import turkeyGeo from '../data/geo/turkey.geo.json';
 import { createGeoBounds } from '../../scripts/geo-bounds.mjs';
+import { getRegionalReliefScale, remapTerrainHeight, TERRAIN_HEIGHT_EXPONENT } from './terrain-relief';
 
 export const TERRAIN_HEIGHT = 0.82;
 export const terrainGrid = createGeoBounds(turkeyGeo);
@@ -9,6 +10,26 @@ export interface HeightmapPixels {
   width: number;
   height: number;
   samples: Uint8Array;
+}
+
+export function adjustHeightmapForRegionalRelief(
+  samples: ArrayLike<number>,
+  width: number,
+  height: number,
+  pixelToGeo: (x: number, y: number) => [number, number] = terrainGrid.pixelToGeo,
+): Uint8Array {
+  if (samples.length !== width * height) throw new Error('Heightmap dimensions do not match the pixel array.');
+  const adjusted = new Uint8Array(samples.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      const [latitude, longitude] = pixelToGeo(x + 0.5, y + 0.5);
+      const regionalScale = getRegionalReliefScale(latitude, longitude);
+      const sample = Math.max(0, samples[index] ?? 0);
+      adjusted[index] = Math.round(sample * (regionalScale ** (1 / TERRAIN_HEIGHT_EXPONENT)));
+    }
+  }
+  return adjusted;
 }
 
 export function sampleHeightPixels(samples: ArrayLike<number>, width: number, height: number, x: number, y: number): number {
@@ -37,7 +58,8 @@ export function createTerrainHeightSampler(
     const [x, y] = geoToPixel(latitude, longitude);
     // geoToPixel returns coordinates from the image's top-left edge; array
     // samples and WebGL texel centers are offset by half a pixel.
-    return (sampleHeightPixels(samples, width, height, x - 0.5, y - 0.5) / 255) * TERRAIN_HEIGHT;
+    const normalizedHeight = sampleHeightPixels(samples, width, height, x - 0.5, y - 0.5) / 255;
+    return remapTerrainHeight(normalizedHeight) * TERRAIN_HEIGHT;
   };
 }
 

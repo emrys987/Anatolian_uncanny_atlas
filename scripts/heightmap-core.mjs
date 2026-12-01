@@ -57,6 +57,19 @@ export function normalizeElevations(elevations, landMask) {
   return normalized;
 }
 
+/** Keep real elevations on a shared sea-level-to-5,200m scale across every source tile. */
+export function normalizeSrtmElevations(elevations, landMask) {
+  if (elevations.length !== landMask.length) throw new Error('Elevation and land mask dimensions differ.');
+  const normalized = new Uint8Array(elevations.length);
+  for (let index = 0; index < elevations.length; index += 1) {
+    if (landMask[index] === 0) continue;
+    const elevation = elevations[index];
+    if (!Number.isFinite(elevation)) continue;
+    normalized[index] = Math.round(Math.max(0, Math.min(5200, elevation)) / 5200 * 255);
+  }
+  return normalized;
+}
+
 /** Sample a top-down raster at fractional pixel coordinates. */
 export function sampleBilinear(data, width, height, x, y) {
   if (data.length !== width * height) throw new Error('Raster dimensions do not match its sample array.');
@@ -83,7 +96,7 @@ export function createFallbackElevations(width, height, pixelToGeo, landMask) {
       if (landMask[index] === 0) continue;
       const [latitude, longitude] = pixelToGeo(x + 0.5, y + 0.5);
       const broadHighland = gaussian(latitude, longitude, 39.2, 41.8, 1.7, 2.4) * 0.17;
-      const ararat = gaussian(latitude, longitude, 39.7, 43.0, 0.38, 0.46) * 0.78;
+      const ararat = gaussian(latitude, longitude, 39.7, 44.3, 0.38, 0.46) * 0.78;
       const tuzBasin = gaussian(latitude, longitude, 38.8, 33.2, 0.7, 0.9) * 0.19;
       const texture = fbm((longitude - 35) * 0.72, (latitude - 39) * 0.72) * 0.12;
       elevations[index] = Math.max(0, 0.25 + broadHighland + ararat - tuzBasin + texture);

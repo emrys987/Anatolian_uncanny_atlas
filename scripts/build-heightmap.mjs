@@ -5,7 +5,7 @@ import { PNG } from 'pngjs';
 import turkeyGeo from '../src/data/geo/turkey.geo.json' with { type: 'json' };
 import { createGeoBounds, rasterizeGeometryMask } from './geo-bounds.mjs';
 import { readDemSource, sampleRasterAtGeo } from './dem-reader.mjs';
-import { createFallbackElevations, normalizeElevations, sampleBilinear } from './heightmap-core.mjs';
+import { createFallbackElevations, normalizeElevations, normalizeSrtmElevations, sampleBilinear } from './heightmap-core.mjs';
 import { alignColorMap } from './align-color-map.mjs';
 import { buildBiomeMap } from './build-biome-map.mjs';
 
@@ -104,8 +104,8 @@ export async function sampleDemSources(sources, grid, landMask) {
   }
   if (validSamples === 0) throw new Error('DEM inputs do not overlap the Turkey map bounds or contain no valid elevation samples.');
   const coverageRatio = validSamples / Math.max(1, landSamples);
-  if (coverageRatio < 0.99) console.warn(`Uyarı: DEM kara piksellerinin ${(coverageRatio * 100).toFixed(1)}%'ini kapsıyor; kapsanmayan alanlar siyah kalacak.`);
-  return { values: normalizeElevations(elevations, landMask), coverageRatio };
+  if (coverageRatio < 0.999) throw new Error(`DEM kara kapsaması ${(coverageRatio * 100).toFixed(3)}%; en az 99.9% gerekli.`);
+  return { values: normalizeSrtmElevations(elevations, landMask), coverageRatio };
 }
 
 function writeGrayscalePng(path, width, height, samples, bitDepth = 8) {

@@ -14,7 +14,8 @@
     "geo:biomes": "node scripts/build-biome-map.mjs",
     "geo:regions": "node scripts/build-region-geo.mjs",
     "map:verify": "node scripts/verify-turkey-map.mjs",
-    "geo:heightmap": "node scripts/build-heightmap.mjs"
+    "geo:heightmap": "node scripts/build-heightmap.mjs",
+    "geo:dem:srtm": "node scripts/srtm-dem.mjs"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",

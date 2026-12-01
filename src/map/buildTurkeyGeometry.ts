@@ -7,6 +7,7 @@ import polygonClipping from 'polygon-clipping';
 import { regions } from '../data/regions';
 import { simplifyRing } from './geo-core.mjs';
 import { toGeo, toWorld } from './projection';
+import { terrainGrid } from './terrain-sampler';
 
 type Ring = [number, number][];
 type PolygonCoordinates = Ring[];
@@ -19,6 +20,8 @@ const heightCap = 0.82;
 export const MAX_TERRAIN_VERTICES = 50_000;
 const regionFeatures = regionalGeo.features as unknown as RegionFeature[];
 const countryPolygons: PolygonCoordinates[] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+export const MAX_TEXTURE_TERRAIN_VERTICES = 160_000;
+const TEXTURE_TERRAIN_EDGE_LENGTHS = [0.035, 0.045, 0.06] as const;
 
 function simplifiedRing(ring: Ring): Ring {
   return simplifyRing(ring.map(([lng, lat]) => toWorld(lat, lng)), tolerance).map(([x, y]) => {
@@ -47,6 +50,54 @@ function toShape(polygon: PolygonCoordinates): THREE.Shape {
 }
 
 export function createTurkeyShapes(): THREE.Shape[] { return polygons.map(toShape); }
+
+function toTextureTerrainShape(polygon: PolygonCoordinates): THREE.Shape {
+  const toLocal = ([longitude, latitude]: [number, number]): [number, number] => {
+    const [x, y] = toWorld(latitude, longitude);
+    return [x - terrainGrid.plane.centerX, y - terrainGrid.plane.centerY];
+  };
+  const shape = new THREE.Shape();
+  polygon[0]?.map(toLocal).forEach(([x, y], index) => {
+    if (index === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
+  });
+  shape.closePath();
+  polygon.slice(1).map((ring) => ring.map(toLocal)).forEach((ring) => {
+    const hole = new THREE.Path();
+    ring.forEach(([x, y], index) => {
+      if (index === 0) hole.moveTo(x, y); else hole.lineTo(x, y);
+    });
+    hole.closePath();
+    shape.holes.push(hole);
+  });
+  return shape;
+}
+
+/** Builds a textured land surface whose triangles stop at the source coastline. */
+export function createTexturedTerrainGeometry(): THREE.BufferGeometry {
+  const shapes = countryPolygons.map(toTextureTerrainShape);
+  const source = new THREE.ShapeGeometry(shapes);
+  const positions = source.getAttribute('position');
+  const uvs = new Float32Array(positions.count * 2);
+  for (let index = 0; index < positions.count; index += 1) {
+    uvs[index * 2] = positions.getX(index) / terrainGrid.plane.width + 0.5;
+    uvs[index * 2 + 1] = positions.getY(index) / terrainGrid.plane.height + 0.5;
+  }
+  source.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+
+  try {
+    for (const maxEdgeLength of TEXTURE_TERRAIN_EDGE_LENGTHS) {
+      const tessellated = new TessellateModifier(maxEdgeLength, 6).modify(source);
+      if (tessellated.getAttribute('position').count <= MAX_TEXTURE_TERRAIN_VERTICES) {
+        tessellated.computeBoundingSphere();
+        return tessellated;
+      }
+      tessellated.dispose();
+    }
+    throw new Error(`Could not tessellate the country terrain within the ${MAX_TEXTURE_TERRAIN_VERTICES}-vertex budget.`);
+  } finally {
+    source.dispose();
+  }
+}
 
 function hashNoise(x: number, y: number): number {
   const value = Math.sin(x * 127.1 + y * 311.7 + 41.7) * 43758.5453123;

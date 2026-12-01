@@ -25,8 +25,21 @@ export const LAND_BORDER_PATHS: readonly (readonly [number, number][])[] = [
   [[43.4, 37.6], [42.72, 37.32], [42.02, 37.12], [41.32, 36.97], [40.62, 36.86], [39.9, 36.77], [39.1, 36.7], [38.25, 36.66], [37.3, 36.7]],
 ];
 
-export const LAND_BORDER_FOG_PROFILE = Object.freeze({ range: 1.65, strength: 0.68 });
-export const REGIONAL_FOG_PROFILE = Object.freeze({ easternRange: 2.1, edgeFadeDistance: 1.2, easternStrength: 0.34, coastalStrength: 0.34 });
+export const LAND_BORDER_FOG_PROFILE = Object.freeze({
+  coreRange: 0.95,
+  middleRange: 2.6,
+  outerRange: 4.8,
+  coreStrength: 0.95,
+  middleStrength: 0.72,
+  outerStrength: 0.5,
+});
+export const GLOBAL_TERRAIN_FOG_STRENGTH = 0.38;
+export const LAND_BORDER_FOG_LAYER_Z = 0.015;
+export const REGIONAL_FOG_PROFILE = Object.freeze({ easternRange: 2.1, edgeFadeDistance: 1.2, easternStrength: 0.46, coastalStrength: 0.48 });
+
+export function getFogAnimationTime(elapsedTime: number, reducedMotion: boolean): number {
+  return reducedMotion ? 0 : elapsedTime;
+}
 
 const regionalFogZones = [
   {
@@ -118,7 +131,7 @@ export function createLandBorderSegments(): THREE.Vector4[] {
 }
 
 export function createLandBorderFogTexture(width = 512, height = 384): THREE.DataTexture {
-  const pixels = new Uint8Array(width * height);
+  const pixels = new Uint8Array(width * height * 4);
   const segments = createLandBorderSegments();
   for (let y = 0; y < height; y += 1) {
     const worldY = ((y + 0.5) / height - 0.5) * 60;
@@ -135,12 +148,15 @@ export function createLandBorderFogTexture(width = 512, height = 384): THREE.Dat
         );
         nearest = Math.min(nearest, Math.hypot(worldX - (segment.x + dx * amount), worldY - (segment.y + dy * amount)));
       }
-      const band = 1 - smoothstep(0.10, LAND_BORDER_FOG_PROFILE.range, nearest);
-      pixels[y * width + x] = Math.round(band * 255);
+      const pixelOffset = (y * width + x) * 4;
+      pixels[pixelOffset] = Math.round((1 - smoothstep(0.08, LAND_BORDER_FOG_PROFILE.coreRange, nearest)) * 255);
+      pixels[pixelOffset + 1] = Math.round((1 - smoothstep(0.16, LAND_BORDER_FOG_PROFILE.middleRange, nearest)) * 255);
+      pixels[pixelOffset + 2] = Math.round((1 - smoothstep(0.28, LAND_BORDER_FOG_PROFILE.outerRange, nearest)) * 255);
+      pixels[pixelOffset + 3] = 255;
     }
   }
 
-  const texture = new THREE.DataTexture(pixels, width, height, THREE.RedFormat, THREE.UnsignedByteType);
+  const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
   texture.colorSpace = THREE.NoColorSpace;
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -263,6 +279,8 @@ export function createTerrainContourGeometry(surfaces: THREE.BufferGeometry[]): 
 
 export function createAmbientParticleGeometry(heightAtGeo?: (lat: number, lng: number) => number): THREE.BufferGeometry {
   const positions: number[] = [];
+  const terrainHeights: number[] = [];
+  const surfaceOffsets: number[] = [];
   const kinds: number[] = [];
   const seeds: number[] = [];
   const targets = [
@@ -283,7 +301,11 @@ export function createAmbientParticleGeometry(heightAtGeo?: (lat: number, lng: n
       const lng = minLng + random() * (maxLng - minLng); const lat = minLat + random() * (maxLat - minLat);
       if (!containsPoint(feature, lng, lat)) continue;
       const [x, y] = toWorld(lat, lng);
-      positions.push(x, y, (heightAtGeo?.(lat, lng) ?? terrainHeightAt(x, y)) + 0.1 + random() * 0.24);
+      const terrainHeight = heightAtGeo?.(lat, lng) ?? terrainHeightAt(x, y);
+      const surfaceOffset = 0.1 + random() * 0.24;
+      positions.push(x, y, terrainHeight + surfaceOffset);
+      terrainHeights.push(terrainHeight);
+      surfaceOffsets.push(surfaceOffset);
       kinds.push(target.kind);
       seeds.push(random() * 100);
       placed += 1;
@@ -291,6 +313,8 @@ export function createAmbientParticleGeometry(heightAtGeo?: (lat: number, lng: n
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('aTerrainHeight', new THREE.Float32BufferAttribute(terrainHeights, 1));
+  geometry.setAttribute('aSurfaceOffset', new THREE.Float32BufferAttribute(surfaceOffsets, 1));
   geometry.setAttribute('aKind', new THREE.Float32BufferAttribute(kinds, 1));
   geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1));
   return geometry;
