@@ -21,8 +21,9 @@ const heightCap = RELIEF_MAX;
 export const MAX_TERRAIN_VERTICES = 50_000;
 const regionFeatures = regionalGeo.features as unknown as RegionFeature[];
 const countryPolygons: PolygonCoordinates[] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-export const MAX_TEXTURE_TERRAIN_VERTICES = 160_000;
-const TEXTURE_TERRAIN_EDGE_LENGTHS = [0.035, 0.045, 0.06] as const;
+export const MAX_TEXTURE_TERRAIN_VERTICES = 250_000;
+export const TERRAIN_GRID_SPACING = 0.025;
+export const TERRAIN_SKIRT_FLOOR = -0.45;
 
 function simplifiedRing(ring: Ring): Ring {
   return simplifyRing(ring.map(([lng, lat]) => toWorld(lat, lng)), tolerance).map(([x, y]) => {
@@ -52,52 +53,115 @@ function toShape(polygon: PolygonCoordinates): THREE.Shape {
 
 export function createTurkeyShapes(): THREE.Shape[] { return polygons.map(toShape); }
 
-function toTextureTerrainShape(polygon: PolygonCoordinates): THREE.Shape {
-  const toLocal = ([longitude, latitude]: [number, number]): [number, number] => {
-    const [x, y] = toWorld(latitude, longitude);
-    return [x - terrainGrid.plane.centerX, y - terrainGrid.plane.centerY];
-  };
-  const shape = new THREE.Shape();
-  polygon[0]?.map(toLocal).forEach(([x, y], index) => {
-    if (index === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
-  });
-  shape.closePath();
-  polygon.slice(1).map((ring) => ring.map(toLocal)).forEach((ring) => {
-    const hole = new THREE.Path();
-    ring.forEach(([x, y], index) => {
-      if (index === 0) hole.moveTo(x, y); else hole.lineTo(x, y);
-    });
-    hole.closePath();
-    shape.holes.push(hole);
-  });
-  return shape;
+function ringArea(points: [number, number][]): number {
+  let area = 0;
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    if (!start || !end) continue;
+    area += start[0] * end[1] - end[0] * start[1];
+  }
+  return area * 0.5;
 }
 
-/** Builds a textured land surface whose triangles stop at the source coastline. */
+/** Builds one even-spaced bbox grid and appends the coastline skirt to the same draw. */
 export function createTexturedTerrainGeometry(): THREE.BufferGeometry {
-  const shapes = countryPolygons.map(toTextureTerrainShape);
-  const source = new THREE.ShapeGeometry(shapes);
-  const positions = source.getAttribute('position');
-  const uvs = new Float32Array(positions.count * 2);
-  for (let index = 0; index < positions.count; index += 1) {
-    uvs[index * 2] = positions.getX(index) / terrainGrid.plane.width + 0.5;
-    uvs[index * 2 + 1] = positions.getY(index) / terrainGrid.plane.height + 0.5;
+  const columns = Math.ceil(terrainGrid.plane.width / TERRAIN_GRID_SPACING);
+  const rows = Math.ceil(terrainGrid.plane.height / TERRAIN_GRID_SPACING);
+  const gridVertexCount = (columns + 1) * (rows + 1);
+  const skirtSegments = countryPolygons.reduce((sum, polygon) => sum + (polygon[0]?.length ?? 1) - 1, 0);
+  const vertexCount = gridVertexCount + skirtSegments * 4;
+  if (vertexCount > MAX_TEXTURE_TERRAIN_VERTICES) {
+    throw new Error(`Terrain grid and coastline skirt need ${vertexCount} vertices; budget is ${MAX_TEXTURE_TERRAIN_VERTICES}.`);
   }
-  source.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 
-  try {
-    for (const maxEdgeLength of TEXTURE_TERRAIN_EDGE_LENGTHS) {
-      const tessellated = new TessellateModifier(maxEdgeLength, 6).modify(source);
-      if (tessellated.getAttribute('position').count <= MAX_TEXTURE_TERRAIN_VERTICES) {
-        tessellated.computeBoundingSphere();
-        return tessellated;
-      }
-      tessellated.dispose();
+  const positions = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  const skirt = new Float32Array(vertexCount);
+  const skirtNormals = new Float32Array(vertexCount * 3);
+  const indexCount = columns * rows * 6 + skirtSegments * 6;
+  const indices = new Uint32Array(indexCount);
+  const width = terrainGrid.plane.width;
+  const height = terrainGrid.plane.height;
+  let vertex = 0;
+  let index = 0;
+
+  for (let row = 0; row <= rows; row += 1) {
+    const y = -height / 2 + row * (height / rows);
+    for (let column = 0; column <= columns; column += 1) {
+      const x = -width / 2 + column * (width / columns);
+      positions[vertex * 3] = x;
+      positions[vertex * 3 + 1] = y;
+      uvs[vertex * 2] = x / width + 0.5;
+      uvs[vertex * 2 + 1] = y / height + 0.5;
+      skirtNormals[vertex * 3 + 2] = 1;
+      vertex += 1;
     }
-    throw new Error(`Could not tessellate the country terrain within the ${MAX_TEXTURE_TERRAIN_VERTICES}-vertex budget.`);
-  } finally {
-    source.dispose();
   }
+
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const a = row * (columns + 1) + column;
+      const b = a + 1;
+      const c = a + columns + 1;
+      const d = c + 1;
+      indices[index++] = a;
+      indices[index++] = b;
+      indices[index++] = c;
+      indices[index++] = b;
+      indices[index++] = d;
+      indices[index++] = c;
+    }
+  }
+
+  for (const polygon of countryPolygons) {
+    const ring = polygon[0] ?? [];
+    const localPoints = ring.map(([longitude, latitude]) => {
+      const [x, y] = toWorld(latitude, longitude);
+      return [x - terrainGrid.plane.centerX, y - terrainGrid.plane.centerY] as [number, number];
+    });
+    const outward = ringArea(localPoints) >= 0 ? 1 : -1;
+    for (let point = 0; point + 1 < localPoints.length; point += 1) {
+      const start = localPoints[point];
+      const end = localPoints[point + 1];
+      if (!start || !end) continue;
+      const dx = end[0] - start[0];
+      const dy = end[1] - start[1];
+      const length = Math.max(1e-8, Math.hypot(dx, dy));
+      const normalX = (dy / length) * outward;
+      const normalY = (-dx / length) * outward;
+      const base = vertex;
+      for (const [pointIndex, z, skirtValue] of [
+        [start, 0, 0], [start, TERRAIN_SKIRT_FLOOR, 1],
+        [end, 0, 0], [end, TERRAIN_SKIRT_FLOOR, 1],
+      ] as const) {
+        positions[vertex * 3] = pointIndex[0];
+        positions[vertex * 3 + 1] = pointIndex[1];
+        positions[vertex * 3 + 2] = z;
+        uvs[vertex * 2] = pointIndex[0] / width + 0.5;
+        uvs[vertex * 2 + 1] = pointIndex[1] / height + 0.5;
+        skirt[vertex] = skirtValue;
+        skirtNormals[vertex * 3] = normalX;
+        skirtNormals[vertex * 3 + 1] = normalY;
+        vertex += 1;
+      }
+      indices[index++] = base;
+      indices[index++] = base + 1;
+      indices[index++] = base + 2;
+      indices[index++] = base + 2;
+      indices[index++] = base + 1;
+      indices[index++] = base + 3;
+    }
+  }
+
+  const result = new THREE.BufferGeometry();
+  result.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  result.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  result.setAttribute('aSkirt', new THREE.BufferAttribute(skirt, 1));
+  result.setAttribute('aSkirtNormal', new THREE.BufferAttribute(skirtNormals, 3));
+  result.setIndex(new THREE.BufferAttribute(indices, 1));
+  result.computeBoundingSphere();
+  return result;
 }
 
 function hashNoise(x: number, y: number): number {

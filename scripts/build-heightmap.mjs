@@ -12,7 +12,25 @@ import { buildBiomeMap } from './build-biome-map.mjs';
 export { detectPaintedLandBounds, isPaintedLandColor } from './align-color-map.mjs';
 
 const defaultRoot = process.cwd();
+export const ALBEDO_TEXTURE_WIDTH = 4096;
 const supportedExtensions = new Set(['.tif', '.tiff', '.hgt', '.asc', '.bil', '.png']);
+
+export function createAlbedoGrid(featureCollection = turkeyGeo, width = ALBEDO_TEXTURE_WIDTH) {
+  if (!Number.isInteger(width) || width < 2) throw new Error('Albedo raster width must be an integer greater than one.');
+  const base = createGeoBounds(featureCollection);
+  const scale = width / base.width;
+  return {
+    ...base,
+    width,
+    height: Math.round(base.height * scale),
+    padding: Math.round(base.padding * scale),
+    scale: base.scale * scale,
+    geoToPixel: (latitude, longitude) => base.geoToPixel(latitude, longitude).map((pixel) => pixel * scale),
+    pixelToGeo: (x, y) => base.pixelToGeo(x / scale, y / scale),
+    worldToPixel: (x, y) => base.worldToPixel(x, y).map((pixel) => pixel * scale),
+    pixelToWorld: (x, y) => base.pixelToWorld(x / scale, y / scale),
+  };
+}
 
 async function pathExists(path) {
   try {
@@ -150,7 +168,7 @@ function parseArguments(argv) {
   return options;
 }
 
-export async function buildHeightmap({ root = defaultRoot, inputPath = null, outputDir = resolve(root, 'public/terrain'), forceFallback = false } = {}) {
+export async function buildHeightmap({ root = defaultRoot, inputPath = null, outputDir = resolve(root, 'public/terrain'), forceFallback = false, colorWidth = ALBEDO_TEXTURE_WIDTH } = {}) {
   const sourceRoot = resolve(root);
   const outputDirectory = resolve(outputDir);
   const grid = createGeoBounds(turkeyGeo);
@@ -186,7 +204,9 @@ export async function buildHeightmap({ root = defaultRoot, inputPath = null, out
   ));
   await rm(resolve(outputDirectory, 'turkey-normal.png'), { force: true });
   const colorPath = resolve(sourceRoot, 'assets', 'turkey-color-source.png');
-  await alignColorMap({ root: sourceRoot, sourcePath: colorPath, outputPath: resolve(outputDirectory, 'turkey-color.png'), grid, landMask });
+  const colorGrid = createAlbedoGrid(turkeyGeo, colorWidth);
+  const colorLandMask = rasterizeGeometryMask(turkeyGeo, colorGrid, 2);
+  await alignColorMap({ root: sourceRoot, sourcePath: colorPath, outputPath: resolve(outputDirectory, 'turkey-color.png'), grid: colorGrid, landMask: colorLandMask });
   await buildBiomeMap({ outputPath: resolve(outputDirectory, 'turkey-biomes.png'), width: grid.width });
   console.log(`Heightmap üretildi: ${grid.width}x${grid.height} · kaynak: ${sourceName}`);
   return { grid, landMask, samples, source: sourceName };

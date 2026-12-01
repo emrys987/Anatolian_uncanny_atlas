@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignColorPixels, detectPaintedLandBounds, isPaintedLandColor } from '../scripts/align-color-map.mjs';
+import { alignColorPixels, detectPaintedLandBounds, flattenReliefShading, isPaintedLandColor } from '../scripts/align-color-map.mjs';
 
 function setPixel(data: Uint8Array, width: number, x: number, y: number, color: [number, number, number]) {
   const offset = (y * width + x) * 4;
@@ -46,5 +46,30 @@ describe('painted color map registration', () => {
     const result = alignColorPixels(source, 3, 3, 8, 8, { left: 0, top: 0, right: 2, bottom: 2 }, { left: 1, top: 1, right: 6, bottom: 6 });
     const offset = (3 * 8 + 3) * 4;
     expect([...result.slice(offset, offset + 4)]).toEqual([72, 77, 62, 255]);
+  });
+
+  it('reduces baked luminance relief and saturation while preserving the land mask', () => {
+    const width = 48;
+    const height = 24;
+    const source = new Uint8Array(width * height * 4);
+    const mask = new Uint8Array(width * height).fill(255);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const shade = 42 + (x / (width - 1)) * 178;
+        setPixel(source, width, x, y, [shade, shade * 0.78, shade * 0.56]);
+      }
+    }
+
+    const result = flattenReliefShading(source, width, height, mask, 8);
+    const sourceLeft = source[(height / 2 * width + 4) * 4] ?? 0;
+    const sourceRight = source[(height / 2 * width + width - 5) * 4] ?? 0;
+    const resultLeft = result[(height / 2 * width + 4) * 4] ?? 0;
+    const resultRight = result[(height / 2 * width + width - 5) * 4] ?? 0;
+    const sourceSaturation = (source[0]! - source[1]!) / source[0]!;
+    const resultSaturation = (result[0]! - result[1]!) / result[0]!;
+
+    expect(Math.abs(resultRight - resultLeft)).toBeLessThan(Math.abs(sourceRight - sourceLeft) * 0.5);
+    expect(resultSaturation).toBeLessThan(sourceSaturation * 0.8);
+    expect(result[(height / 2 * width + 4) * 4 + 3]).toBe(255);
   });
 });

@@ -23,15 +23,13 @@ function maskBounds(mask: Uint8Array, width: number, height: number) {
 
 describe('painted map alignment', () => {
   it('registers the painted land bounds to the silhouette and keeps inland references on land', () => {
-    const grid = createGeoBounds(turkeyGeo);
+    const grid = createGeoBounds(turkeyGeo, 4096);
     const mask = rasterizeGeometryMask(turkeyGeo, grid);
     const image = PNG.sync.read(readFileSync('public/terrain/turkey-color.png'));
     const source = PNG.sync.read(readFileSync('assets/turkey-color-source.png'));
-    const silhouette = PNG.sync.read(readFileSync('public/terrain/turkey-silhouette.png'));
     const sourceLandBounds = detectPaintedLandBounds(source.data, source.width, source.height);
     const paintedBounds = detectPaintedLandBounds(image.data, image.width, image.height);
-    const silhouetteMask = Uint8Array.from({ length: silhouette.width * silhouette.height }, (_, index) => silhouette.data[index * 4] ?? 0);
-    const silhouetteBounds = maskBounds(silhouetteMask, silhouette.width, silhouette.height);
+    const silhouetteBounds = maskBounds(mask, grid.width, grid.height);
 
     expect(sourceLandBounds.right, 'dark edge band is excluded from source land bounds').toBeLessThan(source.width - 8);
     for (const edge of ['left', 'top', 'right', 'bottom'] as const) {

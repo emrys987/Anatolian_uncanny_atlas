@@ -2,7 +2,7 @@
 
 This folder contains the textures consumed by the 3D atlas:
 
-- `turkey-color.png` — cropped and resampled from `assets/turkey-color-source.png`; visual artwork only, not an elevation source.
+- `turkey-color.png` — 4096×1728 registered, low-contrast albedo sampled from `assets/turkey-color-source.png`; broad baked relief is flattened and saturation reduced. Upscaling makes the texture delivery size fit close zoom but does not create source detail.
 - `turkey-height-rg.png` — runtime 16-bit normalized height texture. R is the high byte and G is the low byte; the browser shader decodes both and samples the same values as CPU pins/camera targets.
 - `turkey-heightmap-16bit.png` — 16-bit grayscale height data for inspection and interchange.
 - `turkey-heightmap.png` — 8-bit compatibility preview. The runtime scene does not use it.
@@ -19,7 +19,7 @@ An unreferenced grayscale PNG has no coordinates for reprojection. It must alrea
 
 ## Alignment
 
-All output textures use `src/data/geo/turkey.geo.json` and the exact `toWorld` projection in `src/map/geo-core.mjs` (equirectangular with the app's `cos(39°)` longitude scale). The image is north-up, 2048 pixels wide, uses a 2% border, and derives its height from the projected Turkey bbox. The silhouette, color artwork, and heightmap are resampled to that same canvas; the silhouette controls the visible coastline. DEM reprojection and height sampling use bilinear interpolation. Pixels outside the silhouette are set to zero.
+All output textures use `src/data/geo/turkey.geo.json` and the exact `toWorld` projection in `src/map/geo-core.mjs` (equirectangular with the app's `cos(39°)` longitude scale). Height, silhouette, and biome textures use the north-up 2048×864 map canvas with a 2% border. The albedo uses a 4096×1728 canvas with the same world bounds and projection. It is upscaled from a 2730×1536 painted source: it has a denser texture grid but no newly created source detail. The silhouette controls the visible coastline; the terrain shader draws a regular bbox grid and discards fragments outside this mask, while a coastline skirt closes the edge below the sea plane. DEM reprojection and height sampling use bilinear interpolation. Height pixels outside the silhouette are zero.
 
 ## Suggested elevation sources and attribution
 

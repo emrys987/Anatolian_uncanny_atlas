@@ -10,6 +10,105 @@ const sourceName = 'turkey-color-source.png';
 const edgeMarginRatio = 0.005;
 const seaColor = [6, 14, 18];
 const landFallbackColor = [72, 77, 62];
+const albedoReferenceLuminance = 120;
+
+function clamp(value, minimum, maximum) {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+/** Removes broad baked hillshade and lowers paint saturation without sampling sea pixels. */
+export function flattenReliefShading(rgba, width, height, landMask, radius = 24) {
+  const pixelCount = width * height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) throw new Error('Albedo dimensions must be positive integers.');
+  if (rgba.length !== pixelCount * 4 || landMask.length !== pixelCount) throw new Error('Albedo color and land mask dimensions differ.');
+  if (!Number.isInteger(radius) || radius < 1 || radius > 128) throw new Error('Albedo blur radius must be an integer from 1 to 128.');
+
+  const horizontalLuminance = new Float32Array(pixelCount);
+  const horizontalWeight = new Float32Array(pixelCount);
+  const blurredLuminance = new Float32Array(pixelCount);
+  for (let y = 0; y < height; y += 1) {
+    let luminanceSum = 0;
+    let weightSum = 0;
+    for (let x = 0; x <= Math.min(width - 1, radius); x += 1) {
+      const pixel = y * width + x;
+      const weight = (landMask[pixel] ?? 0) / 255;
+      const offset = pixel * 4;
+      const luminance = (rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722;
+      luminanceSum += luminance * weight;
+      weightSum += weight;
+    }
+    for (let x = 0; x < width; x += 1) {
+      const pixel = y * width + x;
+      horizontalLuminance[pixel] = luminanceSum;
+      horizontalWeight[pixel] = weightSum;
+      const entering = x + radius + 1;
+      const leaving = x - radius;
+      if (entering < width) {
+        const next = y * width + entering;
+        const weight = (landMask[next] ?? 0) / 255;
+        const offset = next * 4;
+        luminanceSum += ((rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722) * weight;
+        weightSum += weight;
+      }
+      if (leaving >= 0) {
+        const previous = y * width + leaving;
+        const weight = (landMask[previous] ?? 0) / 255;
+        const offset = previous * 4;
+        luminanceSum -= ((rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722) * weight;
+        weightSum -= weight;
+      }
+    }
+  }
+
+  for (let x = 0; x < width; x += 1) {
+    let luminanceSum = 0;
+    let weightSum = 0;
+    for (let y = 0; y <= Math.min(height - 1, radius); y += 1) {
+      const pixel = y * width + x;
+      luminanceSum += horizontalLuminance[pixel] ?? 0;
+      weightSum += horizontalWeight[pixel] ?? 0;
+    }
+    for (let y = 0; y < height; y += 1) {
+      const pixel = y * width + x;
+      blurredLuminance[pixel] = weightSum > 0 ? luminanceSum / weightSum : albedoReferenceLuminance;
+      const entering = y + radius + 1;
+      const leaving = y - radius;
+      if (entering < height) {
+        const next = entering * width + x;
+        luminanceSum += horizontalLuminance[next] ?? 0;
+        weightSum += horizontalWeight[next] ?? 0;
+      }
+      if (leaving >= 0) {
+        const previous = leaving * width + x;
+        luminanceSum -= horizontalLuminance[previous] ?? 0;
+        weightSum -= horizontalWeight[previous] ?? 0;
+      }
+    }
+  }
+
+  const output = Buffer.alloc(pixelCount * 4);
+  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
+    const offset = pixel * 4;
+    const coverage = (landMask[pixel] ?? 0) / 255;
+    if (coverage < 0.01) {
+      output[offset] = rgba[offset] ?? seaColor[0];
+      output[offset + 1] = rgba[offset + 1] ?? seaColor[1];
+      output[offset + 2] = rgba[offset + 2] ?? seaColor[2];
+      output[offset + 3] = 255;
+      continue;
+    }
+    const luminance = (rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722;
+    const reliefRatio = clamp(albedoReferenceLuminance / Math.max(1, blurredLuminance[pixel] ?? albedoReferenceLuminance), 0.55, 1.65);
+    const flattenedLuminance = luminance * reliefRatio;
+    for (let channel = 0; channel < 3; channel += 1) {
+      const original = rgba[offset + channel] ?? 0;
+      const desaturated = flattenedLuminance + (original - luminance) * 0.75;
+      output[offset + channel] = Math.round(clamp(desaturated, 0, 255));
+    }
+    output[offset + 3] = 255;
+  }
+  return output;
+}
 
 export function isPaintedLandColor(red, green, blue) {
   const maximum = Math.max(red, green, blue);
@@ -195,7 +294,8 @@ export async function alignColorMap({ root = defaultRoot, sourcePath = resolve(r
   const manualBounds = sourceBounds ?? await loadCalibration(root);
   const registeredSourceBounds = validateBounds(manualBounds ?? detectedBounds, sourceImage.width, sourceImage.height, 'Source bounds');
   const targetBounds = findMaskBounds(landMask, grid.width, grid.height);
-  const data = alignColorPixels(sourceImage.data, sourceImage.width, sourceImage.height, grid.width, grid.height, registeredSourceBounds, targetBounds);
+  const registered = alignColorPixels(sourceImage.data, sourceImage.width, sourceImage.height, grid.width, grid.height, registeredSourceBounds, targetBounds);
+  const data = flattenReliefShading(registered, grid.width, grid.height, landMask);
   await writeFile(outputPath, PNG.sync.write({ width: grid.width, height: grid.height, data }, { colorType: 2, inputColorType: 6, bitDepth: 8, deflateLevel: 9 }));
   return { width: grid.width, height: grid.height, sourceBounds: registeredSourceBounds, targetBounds };
 }

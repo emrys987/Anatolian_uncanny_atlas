@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { TerrainHeightSampler } from './terrain-height';
 import { HEIGHT_GAMMA, RELIEF_MAX } from './terrain-height';
 import { createTerrainHeightSampler, readHeightmapPixels, terrainGrid } from './terrain-sampler';
-import { createTexturedTerrainGeometry } from './buildTurkeyGeometry';
+import { createTexturedTerrainGeometry, TERRAIN_SKIRT_FLOOR } from './buildTurkeyGeometry';
 import { getFogAnimationTime } from './mapAmbience';
 
 interface TerrainFromTexturesProps {
@@ -18,6 +18,7 @@ const texturePaths = [
   '/terrain/turkey-color.png',
   '/terrain/turkey-height-rg.png',
   '/terrain/turkey-biomes.png',
+  '/terrain/turkey-silhouette.png',
 ] as const;
 
 const terrainVertexShader = `
@@ -26,6 +27,9 @@ const terrainVertexShader = `
   uniform vec2 uPlaneSize;
   uniform float uReliefMax;
   uniform float uHeightGamma;
+  uniform float uSkirtFloor;
+  attribute float aSkirt;
+  attribute vec3 aSkirtNormal;
   varying vec2 vTerrainUv;
   varying vec3 vTerrainNormal;
 
@@ -36,24 +40,7 @@ const terrainVertexShader = `
   }
 
   float rawHeightAtUv(vec2 uv) {
-    vec2 pixel = clamp(
-      vec2(uv.x * uHeightSize.x - 0.5, (1.0 - uv.y) * uHeightSize.y - 0.5),
-      vec2(0.0),
-      uHeightSize - vec2(1.0)
-    );
-    vec2 base = floor(pixel);
-    vec2 fraction = fract(pixel);
-    vec2 uv00 = vec2((base.x + 0.5) / uHeightSize.x, 1.0 - (base.y + 0.5) / uHeightSize.y);
-    vec2 uv10 = vec2((base.x + 1.5) / uHeightSize.x, 1.0 - (base.y + 0.5) / uHeightSize.y);
-    vec2 uv01 = vec2((base.x + 0.5) / uHeightSize.x, 1.0 - (base.y + 1.5) / uHeightSize.y);
-    vec2 uv11 = vec2((base.x + 1.5) / uHeightSize.x, 1.0 - (base.y + 1.5) / uHeightSize.y);
-    float h00 = decodeHeight16(texture2D(uHeight, uv00).rg);
-    float h10 = decodeHeight16(texture2D(uHeight, uv10).rg);
-    float h01 = decodeHeight16(texture2D(uHeight, uv01).rg);
-    float h11 = decodeHeight16(texture2D(uHeight, uv11).rg);
-    float top = mix(h00, h10, fraction.x);
-    float bottom = mix(h01, h11, fraction.x);
-    return mix(top, bottom, fraction.y);
+    return decodeHeight16(texture2D(uHeight, clamp(uv, 0.0, 1.0)).rg);
   }
 
   float heightAtUv(vec2 uv) {
@@ -71,9 +58,10 @@ const terrainVertexShader = `
     float slopeY = (northHeight - southHeight) / (2.0 * normalStep.y * uPlaneSize.y);
 
     vec3 displaced = position;
-    displaced.z = centerHeight;
+    displaced.z = mix(centerHeight, uSkirtFloor, aSkirt);
     vTerrainUv = uv;
-    vTerrainNormal = normalize(vec3(-slopeX, -slopeY, 1.0));
+    vec3 terrainNormal = normalize(vec3(-slopeX, -slopeY, 1.0));
+    vTerrainNormal = normalize(mix(terrainNormal, normalize(aSkirtNormal), aSkirt));
     gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
   }
 `;
@@ -81,6 +69,7 @@ const terrainVertexShader = `
 const terrainFragmentShader = `
   uniform sampler2D uColorMap;
   uniform sampler2D uBiome;
+  uniform sampler2D uSilhouette;
   uniform float u3D;
   uniform float uGlobalFogStrength;
   uniform float uGlobalFogTime;
@@ -97,6 +86,7 @@ const terrainFragmentShader = `
   }
 
   void main() {
+    if (texture2D(uSilhouette, vTerrainUv).r < 0.5) discard;
     vec3 albedo = texture2D(uColorMap, vTerrainUv).rgb;
     vec4 biome = texture2D(uBiome, vTerrainUv);
     albedo = mix(albedo, biome.rgb, biome.a * 0.10);
@@ -122,6 +112,7 @@ export function createTerrainShaderMaterial(
   colorTexture: THREE.Texture,
   heightTexture: THREE.DataTexture,
   biomeTexture: THREE.Texture,
+  silhouetteTexture: THREE.Texture,
   globalFogStrength: number,
   u3D: { value: number },
 ): THREE.ShaderMaterial {
@@ -131,10 +122,12 @@ export function createTerrainShaderMaterial(
       uColorMap: { value: colorTexture },
       uHeight: { value: heightTexture },
       uBiome: { value: biomeTexture },
+      uSilhouette: { value: silhouetteTexture },
       uHeightSize: { value: new THREE.Vector2(image.width, image.height) },
       uPlaneSize: { value: new THREE.Vector2(terrainGrid.plane.width, terrainGrid.plane.height) },
       uReliefMax: { value: RELIEF_MAX },
       uHeightGamma: { value: HEIGHT_GAMMA },
+      uSkirtFloor: { value: TERRAIN_SKIRT_FLOOR },
       u3D,
       uGlobalFogStrength: { value: globalFogStrength },
       uGlobalFogTime: { value: 0 },
@@ -156,6 +149,7 @@ export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeight
   const colorTexture = textures[0]!;
   const packedHeightTexture = textures[1]!;
   const biomeTexture = textures[2]!;
+  const silhouetteTexture = textures[3]!;
   const heightPixels = useMemo(() => {
     const image = packedHeightTexture.image as CanvasImageSource & { width: number; height: number };
     return readHeightmapPixels(image);
@@ -163,8 +157,8 @@ export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeight
   const heightTexture = useMemo(() => {
     const texture = new THREE.DataTexture(heightPixels.packedRg, heightPixels.width, heightPixels.height, THREE.RGFormat, THREE.UnsignedByteType);
     texture.colorSpace = THREE.NoColorSpace;
-    texture.minFilter = THREE.NearestFilter;
-    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
     texture.wrapS = THREE.ClampToEdgeWrapping;
     texture.wrapT = THREE.ClampToEdgeWrapping;
     texture.generateMipmaps = false;
@@ -183,8 +177,8 @@ export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeight
     return nextGeometry;
   }, []);
   const material = useMemo(
-    () => createTerrainShaderMaterial(colorTexture, heightTexture, biomeTexture, globalFogStrength, u3D),
-    [biomeTexture, colorTexture, globalFogStrength, heightTexture, u3D],
+    () => createTerrainShaderMaterial(colorTexture, heightTexture, biomeTexture, silhouetteTexture, globalFogStrength, u3D),
+    [biomeTexture, colorTexture, globalFogStrength, heightTexture, silhouetteTexture, u3D],
   );
 
   useEffect(() => {
@@ -197,9 +191,15 @@ export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeight
     biomeTexture.magFilter = THREE.LinearFilter;
     biomeTexture.wrapS = THREE.ClampToEdgeWrapping;
     biomeTexture.wrapT = THREE.ClampToEdgeWrapping;
+    silhouetteTexture.colorSpace = THREE.NoColorSpace;
+    silhouetteTexture.minFilter = THREE.LinearFilter;
+    silhouetteTexture.magFilter = THREE.LinearFilter;
+    silhouetteTexture.wrapS = THREE.ClampToEdgeWrapping;
+    silhouetteTexture.wrapT = THREE.ClampToEdgeWrapping;
     colorTexture.needsUpdate = true;
     biomeTexture.needsUpdate = true;
-  }, [biomeTexture, colorTexture, gl]);
+    silhouetteTexture.needsUpdate = true;
+  }, [biomeTexture, colorTexture, gl, silhouetteTexture]);
 
   useEffect(() => {
     onHeightSamplerReady(heightSampler);

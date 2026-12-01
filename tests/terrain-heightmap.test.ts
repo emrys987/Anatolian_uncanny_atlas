@@ -7,11 +7,23 @@ import { PNG } from 'pngjs';
 import turkeyGeo from '../src/data/geo/turkey.geo.json';
 import { createGeoBounds, rasterizeGeometryMask } from '../scripts/geo-bounds.mjs';
 import { createFallbackElevations, normalizeElevations, normalizeSrtmElevations, sampleBilinear } from '../scripts/heightmap-core.mjs';
-import { buildHeightmap, createPackedHeightRgba, sampleDemSources } from '../scripts/build-heightmap.mjs';
+import { ALBEDO_TEXTURE_WIDTH, buildHeightmap, createAlbedoGrid, createPackedHeightRgba, sampleDemSources } from '../scripts/build-heightmap.mjs';
 import regionalGeo from '../src/data/geo/regions.geo.json';
 import { buildBiomePixels, BIOME_PALETTES } from '../scripts/build-biome-map.mjs';
 
 describe('terrain heightmap alignment', () => {
+  it('provides a 4096x1728 albedo target aligned to the map projection', () => {
+    const colorGrid = createAlbedoGrid();
+    const heightGrid = createGeoBounds(turkeyGeo);
+    expect(colorGrid.width).toBe(ALBEDO_TEXTURE_WIDTH);
+    expect(colorGrid.width).toBe(4096);
+    expect(colorGrid.height).toBe(1728);
+    expect(colorGrid.plane.width).toBeCloseTo(heightGrid.plane.width, 6);
+    expect(colorGrid.plane.height).toBeCloseTo(heightGrid.plane.height, 6);
+    expect(colorGrid.plane.centerX).toBeCloseTo(heightGrid.plane.centerX, 6);
+    expect(colorGrid.plane.centerY).toBeCloseTo(heightGrid.plane.centerY, 6);
+  });
+
   it('uses the application projection and shares the silhouette pixel dimensions', () => {
     const grid = createGeoBounds(turkeyGeo);
     const silhouette = readFileSync(resolve(process.cwd(), 'assets/turkey-silhouette-on-black.png'));
@@ -137,7 +149,7 @@ describe('heightmap asset build', () => {
   it('writes packed RG 16-bit height and aligned companion textures', async () => {
     const outputDirectory = await mkdtemp(resolve(tmpdir(), 'atlas-heightmap-'));
     try {
-      const result = await buildHeightmap({ root: process.cwd(), outputDir: outputDirectory, forceFallback: true });
+      const result = await buildHeightmap({ root: process.cwd(), outputDir: outputDirectory, forceFallback: true, colorWidth: 256 });
       const heightBytes = readFileSync(resolve(outputDirectory, 'turkey-heightmap.png'));
       const height16Bytes = readFileSync(resolve(outputDirectory, 'turkey-heightmap-16bit.png'));
       const packedBytes = readFileSync(resolve(outputDirectory, 'turkey-height-rg.png'));
@@ -156,7 +168,7 @@ describe('heightmap asset build', () => {
       expect(height16Bytes[24]).toBe(16);
       expect(height16Bytes[25]).toBe(0);
       expect([heightmap.width, heightmap.height]).toEqual([result.grid.width, result.grid.height]);
-      expect([color.width, color.height]).toEqual([heightmap.width, heightmap.height]);
+      expect([color.width, color.height]).toEqual([256, 108]);
       expect([silhouette.width, silhouette.height]).toEqual([heightmap.width, heightmap.height]);
       expect([highPrecisionHeightmap.width, highPrecisionHeightmap.height]).toEqual([heightmap.width, heightmap.height]);
       expect([packedHeightmap.width, packedHeightmap.height]).toEqual([heightmap.width, heightmap.height]);
@@ -183,7 +195,7 @@ describe('heightmap asset build', () => {
     try {
       const oldOptionalFiles = ['turkey-normal.png'];
       await Promise.all(oldOptionalFiles.map((name) => writeFile(resolve(outputDirectory, name), 'old asset')));
-      await buildHeightmap({ root: process.cwd(), outputDir: outputDirectory, forceFallback: true });
+      await buildHeightmap({ root: process.cwd(), outputDir: outputDirectory, forceFallback: true, colorWidth: 256 });
 
       for (const name of oldOptionalFiles) expect(() => readFileSync(resolve(outputDirectory, name))).toThrow();
       expect(() => readFileSync(resolve(outputDirectory, 'turkey-heightmap-16bit.png'))).not.toThrow();

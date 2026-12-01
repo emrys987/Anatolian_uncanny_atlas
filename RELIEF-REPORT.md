@@ -43,6 +43,14 @@
   - `npx tsc --noEmit`: geçti.
   - `npm test`: 40 dosya, 146 test geçti.
   - `npm run build`: geçti; Three.js vendor (777,65 kB) ve AtlasMap (506,66 kB) chunk'ları 500 kB uyarı sınırını aşıyor.
-- Faz 3–7 — sırada.
+- Faz 3 — düzenli arazi ağı, kıyı eteği ve yüksek çözünürlüklü düzleştirilmiş albedo üretildi (`terrain: grid terrain and flatten albedo`).
+  - Düzensiz arazi yüzeyi yerine 658×278 hücreli düzenli bbox ağı geldi; 2 üçgen/hücre. GeoJSON dış kıyı halkalarının 3.634 segmenti aynı geometriye eteği ekliyor; deniz altı tabanı `z = -0,45`.
+  - Grid ve etek birlikte 198.397 tepe noktası / 373.116 üçgen; 250.000 vertex kabul sınırının altında. Shader ülke maskesi dışındaki grid parçalarını atıyor.
+  - `turkey-color.png` 4096×1728 üretildi. Kaynak resim 2730×1536 olduğundan bu yalnızca örnekleme yoğunluğunu artırıyor; yeni kartografik ayrıntı üretmiyor. Build sırasında 24 px düşük geçiren luminance dengelemesi ve %25 doygunluk azaltımı uygulanıyor.
+  - `npx tsc --noEmit`: geçti.
+  - `npm test`: 40 dosya, 148 test geçti.
+  - `npm run build`: geçti; Three.js vendor (777,65 kB) ve AtlasMap (506,99 kB) chunk'ları 500 kB uyarı sınırını aşıyor.
+  - `git diff --check`: geçti. Yüksek çözünürlüklü doku ve düzenli ağ unit testi var; henüz gerçek tarayıcı/WebGL görsel karşılaştırması yapılmadı.
+- Faz 4–7 — sırada.
 
 Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.
