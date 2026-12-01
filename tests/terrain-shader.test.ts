@@ -7,28 +7,35 @@ function texture(): THREE.DataTexture {
 }
 
 describe('terrain shader material', () => {
-  it('uses a custom terrain shader with explicit normals and no normal map', () => {
+  it('uses the region and coast atlases for screen-fixed lines and hover highlights', () => {
     const color = texture();
     const height = new THREE.DataTexture(new Uint8Array(8), 2, 2, THREE.RGFormat, THREE.UnsignedByteType);
     const biome = texture();
-    const silhouette = texture();
+    const region = texture();
+    const coast = texture();
     const uniform = { value: 0.5 };
-    const material = createTerrainShaderMaterial(color, height, biome, silhouette, 0.4, uniform);
+    const material = createTerrainShaderMaterial(color, height, biome, region, coast, 0.4, uniform);
 
     expect(material).toBeInstanceOf(THREE.ShaderMaterial);
-    expect(material.type).toBe('ShaderMaterial');
     expect(material.uniforms.uHeight?.value).toBe(height);
-    expect(material.uniforms.uSilhouette?.value).toBe(silhouette);
+    expect(material.uniforms.uRegionLayer?.value).toBe(region);
+    expect(material.uniforms.uCoast?.value).toBe(coast);
     expect(material.uniforms.u3D).toBe(uniform);
     expect(material.uniforms.uHeightGamma?.value).toBe(1.6);
     expect(material.uniforms.uReliefMax?.value).toBe(0.62);
-    expect(material.uniforms.uCoastDistance).toBeUndefined();
+    expect(material.uniforms.uActiveRegion?.value).toBe(0);
+    expect(material.uniforms.uHoverRegion?.value).toBe(0);
     expect(material.vertexShader).toContain('decodeHeight16');
     expect(material.vertexShader).toContain('vTerrainNormal');
     expect(material.vertexShader).toContain('aSkirtNormal');
-    expect(material.vertexShader).toContain('uSkirtFloor');
+    expect(material.fragmentShader).toContain('uRegionLayer');
+    expect(material.fragmentShader).toContain('uCoast');
+    expect(material.fragmentShader).toContain('fwidth(boundaryDistance)');
+    expect(material.fragmentShader).toContain('fwidth(riverDistance)');
+    expect(material.fragmentShader).toContain('fwidth(coastDistance)');
+    expect(material.fragmentShader).toContain('uActiveRegion');
+    expect(material.fragmentShader).toContain('uHoverRegion');
     expect(material.fragmentShader).not.toContain('normalMap');
-    expect(material.fragmentShader).toContain('discard');
     material.dispose();
   });
 });

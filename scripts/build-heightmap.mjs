@@ -8,6 +8,7 @@ import { readDemSource, sampleRasterAtGeo } from './dem-reader.mjs';
 import { createFallbackElevations, normalizeElevations, normalizeSrtmElevations, sampleBilinear } from './heightmap-core.mjs';
 import { alignColorMap } from './align-color-map.mjs';
 import { buildBiomeMap } from './build-biome-map.mjs';
+import { buildRegionLayer } from './build-region-layer.mjs';
 
 export { detectPaintedLandBounds, isPaintedLandColor } from './align-color-map.mjs';
 
@@ -207,6 +208,7 @@ export async function buildHeightmap({ root = defaultRoot, inputPath = null, out
   const colorGrid = createAlbedoGrid(turkeyGeo, colorWidth);
   const colorLandMask = rasterizeGeometryMask(turkeyGeo, colorGrid, 2);
   await alignColorMap({ root: sourceRoot, sourcePath: colorPath, outputPath: resolve(outputDirectory, 'turkey-color.png'), grid: colorGrid, landMask: colorLandMask });
+  await buildRegionLayer({ outputPath: resolve(outputDirectory, 'turkey-region-layer.png'), width: grid.width });
   await buildBiomeMap({ outputPath: resolve(outputDirectory, 'turkey-biomes.png'), width: grid.width });
   console.log(`Heightmap üretildi: ${grid.width}x${grid.height} · kaynak: ${sourceName}`);
   return { grid, landMask, samples, source: sourceName };

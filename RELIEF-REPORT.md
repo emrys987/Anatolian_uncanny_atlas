@@ -51,6 +51,15 @@
   - `npm test`: 40 dosya, 148 test geçti.
   - `npm run build`: geçti; Three.js vendor (777,65 kB) ve AtlasMap (506,99 kB) chunk'ları 500 kB uyarı sınırını aşıyor.
   - `git diff --check`: geçti. Yüksek çözünürlüklü doku ve düzenli ağ unit testi var; henüz gerçek tarayıcı/WebGL görsel karşılaştırması yapılmadı.
-- Faz 4–7 — sırada.
+- Faz 4 — kıyı, bölge, nehir ve vurgu çizgileri shader/doku katmanına taşındı (`terrain: rasterize terrain map layers`).
+  - Yeni `turkey-region-layer.png` RGBA atlası 2048×864 ve 236 kB: R bölge no 1–7, G iç bölge sınırına piksel uzaklığı, B nehre uzaklık, A ülke kara maskesi.
+  - Kıyı SDF, bölge sınırı ve nehir vurguları özel arazi shader'ında `fwidth` ile ekran pikseli cinsinden antialias ediliyor. Aktif/hover bölge shader uniform'u ile yumuşak altın tint alıyor.
+  - Bölge hover ve seçimi artık yüzey UV'sinden ID okuyor. Eski `Line2`/`LineGeometry`, kıyı ve sınır geometrileri, yükseltilmiş bölge dolguları ile bunların `useFrame` güncellemeleri kaldırıldı. Motif ilişkisi ve pin fanout çizgileri bu kapsamın dışında kaldı.
+  - Nehir tanımları tek JSON kaynağına taşındı; aynı veri uygulama çizimi ve atlas üretiminde kullanılıyor. `npm run geo:region-layer` yalnızca bu atlası yeniden üretir; `geo:heightmap` tümünü üretir.
+  - `npx tsc --noEmit`: geçti.
+  - `npm test`: 40 dosya, 147 test geçti.
+  - `npm run build`: geçti; AtlasMap chunk'ı 477,10 kB'ye düştü, Three.js vendor 752,53 kB ile 500 kB uyarısını aşıyor.
+  - Kod taraması: `Line2`, `LineGeometry`, `LineMaterial`, `TessellateModifier`, `createRegionGlowGeometries`, `createRegionBoundaryPaths`, `createTurkeyBorderGeometries` kalmadı. Eski çizgi geometrilerinin harita katmanlarından kalktığı doğrulandı; gerçek WebGL görüntüsündeki çizgi görünümü henüz tarayıcıda ölçülmedi.
+- Faz 5–7 — sırada.
 
 Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.

@@ -1,18 +1,15 @@
 import { Html, Line, MapControls } from '@react-three/drei';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useReducedMotion } from 'framer-motion';
 import { Component, Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { Line2 } from 'three/addons/lines/Line2.js';
-import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { MapControls as MapControlsImpl } from 'three-stdlib';
 import type { FolklorRecord, RegionId } from '../types/folklore';
 import type { MapPin } from '../types/map-pin';
 import { regions } from '../data/regions';
 import regionalGeo from '../data/geo/regions.geo.json';
-import { createRegionBoundaryPaths, createRegionGlowGeometries, createTurkeyBorderGeometries, terrainHeightAt } from '../map/buildTurkeyGeometry';
-import { clampBoundaryLineWidth, createAmbientParticleGeometry, createLandBorderFogTexture, createRegionalFogTexture, createRiverPaths, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, REGIONAL_FOG_PROFILE } from '../map/mapAmbience';
+import { terrainHeightAt } from '../map/buildTurkeyGeometry';
+import { createAmbientParticleGeometry, createLandBorderFogTexture, createRegionalFogTexture, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, REGIONAL_FOG_PROFILE } from '../map/mapAmbience';
 import { toGeo, toWorld } from '../map/projection';
 import { fitRegionBounds, getMapCameraBounds } from '../map/camera-bounds';
 import { buildMapPins, getPinFanoutOffsets } from '../map/entity-pins';
@@ -215,18 +212,6 @@ function createLandBorderFogMaterial() {
     depthTest: true,
   });
   return { material, mask, regionalMask, fallbackCoastTexture };
-}
-
-function createWideBoundaryGeometry(points: readonly THREE.Vector3[]) {
-  const geometry = new LineGeometry();
-  geometry.setPositions(points.flatMap((point) => [point.x, point.y, point.z]));
-  return geometry;
-}
-
-function createBoundaryLine(geometry: LineGeometry, material: LineMaterial) {
-  const line = new Line2(geometry, material);
-  line.computeLineDistances();
-  return line;
 }
 
 function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, terrainLighting }: {
@@ -564,7 +549,7 @@ function TerrainFanoutLeader({ origin, destination, baseHeight }: {
 }
 
 function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement } }) {
-  const { camera, gl, scene, size } = useThree();
+  const { camera, gl, scene } = useThree();
   const [heightSampler, setHeightSampler] = useState<TerrainHeightSampler | null>(null);
   const terrainLighting = useRef({ value: 0 }).current;
   const readySent = useRef(false);
@@ -580,17 +565,6 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
     const [x, y] = toWorld(lat, lng);
     return terrainHeightAt(x, y);
   }, [heightSampler]);
-  const borders = useMemo(() => createTurkeyBorderGeometries(heightAtGeo), [heightAtGeo]);
-  const regionBoundaries = useMemo(() => createRegionBoundaryPaths(heightAtGeo), [heightAtGeo]);
-  const regionGlowGeometries = useMemo(() => createRegionGlowGeometries(heightAtGeo), [heightAtGeo]);
-  const regionBoundaryGeometries = useMemo(() => regionBoundaries.map((boundary) => createWideBoundaryGeometry(boundary.points)), [regionBoundaries]);
-  const activeBoundaryGeometries = useMemo(() => regionBoundaries.map((boundary) => createWideBoundaryGeometry(boundary.points)), [regionBoundaries]);
-  const coastLines = useMemo(() => borders.map((geometry) => new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: '#d8c18c', transparent: true, opacity: 0.88 }))), [borders]);
-  const regionLines = useMemo(() => regionBoundaryGeometries.map((geometry) => createBoundaryLine(geometry, new LineMaterial({ color: '#b9aa80', transparent: true, opacity: 0.52, linewidth: 1.2, depthWrite: false }))), [regionBoundaryGeometries]);
-  const activeRegionLines = useMemo(() => activeBoundaryGeometries.map((geometry) => createBoundaryLine(geometry, new LineMaterial({ color: '#fff0c0', transparent: true, opacity: 0, linewidth: 3.2, depthWrite: false }))), [activeBoundaryGeometries]);
-  const regionGlowMeshes = useMemo(() => regionGlowGeometries.map(({ geometry }) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#e8d5a8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))), [regionGlowGeometries]);
-  const dimRegionMeshes = useMemo(() => regionGlowGeometries.map(({ geometry }) => new THREE.Mesh(geometry.clone(), new THREE.MeshBasicMaterial({ color: '#020709', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }))), [regionGlowGeometries]);
-  const rivers = useMemo(() => createRiverPaths(heightAtGeo), [heightAtGeo]);
   const particles = useMemo(() => createAmbientParticleGeometry(heightAtGeo), [heightAtGeo]);
   const ambient = getAmbientLayerState(reducedMotion);
   const [coastTexture, setCoastTexture] = useState<THREE.DataTexture | null>(null);
@@ -617,10 +591,6 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
   useEffect(() => {
     landBorderFogMaterial.uniforms['uCoast']!.value = coastTexture ?? landBorderFog.fallbackCoastTexture;
   }, [coastTexture, landBorderFog.fallbackCoastTexture, landBorderFogMaterial]);
-  const revealProgress = useRef(reducedMotion || !introReveal ? 1 : 0);
-  const boundaryProgress = useRef(new Float32Array(activeBoundaryGeometries.length));
-  const highlightProgress = useRef(new Float32Array(activeBoundaryGeometries.length));
-  const dimProgress = useRef(new Float32Array(activeBoundaryGeometries.length));
   const [hoveredRegion, setHoveredRegion] = useState<string | null>(null);
   const pins = useMemo(() => buildPins(records, activeRegion), [records, activeRegion]);
   const matchingRecordIds = useMemo(() => new Set(findMotifRecords(records, motifFilter).map((record) => record.id)), [motifFilter, records]);
@@ -640,18 +610,11 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
     return new THREE.BufferGeometry().setFromPoints(points);
   }, [heightAtGeo, records, motifFilter]);
 
-  useEffect(() => { revealProgress.current = reducedMotion || !introReveal ? 1 : 0; }, [introReveal, reducedMotion]);
-  useEffect(() => { boundaryProgress.current.fill(0); }, [activeRegion]);
   useEffect(() => () => {
-    borders.forEach((geometry) => geometry.dispose());
-    regionBoundaryGeometries.forEach((geometry) => geometry.dispose()); activeBoundaryGeometries.forEach((geometry) => geometry.dispose());
-    coastLines.forEach((line) => line.material.dispose()); regionLines.forEach((line) => line.material.dispose()); activeRegionLines.forEach((line) => line.material.dispose());
-    regionGlowMeshes.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); });
-    dimRegionMeshes.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); });
     particles.dispose(); waterMaterial?.dispose(); cloudMaterial.dispose(); particleMaterial.dispose(); landBorderFogMaterial.dispose(); landBorderFog.mask.dispose(); landBorderFog.regionalMask.dispose(); landBorderFog.fallbackCoastTexture.dispose(); leyLineGeometry?.dispose();
-  }, [borders, regionBoundaryGeometries, activeBoundaryGeometries, coastLines, regionLines, activeRegionLines, regionGlowMeshes, dimRegionMeshes, particles, waterMaterial, cloudMaterial, particleMaterial, landBorderFog, landBorderFogMaterial, leyLineGeometry]);
+  }, [particles, waterMaterial, cloudMaterial, particleMaterial, landBorderFog, landBorderFogMaterial, leyLineGeometry]);
 
-  useFrame((state, delta) => {
+  useFrame((state) => {
     const time = state.clock.elapsedTime;
     if (waterMaterial) waterMaterial.uniforms['uTime']!.value = ambient.water && !reducedMotion ? time : 0;
     if (ambient.cloudShadows) cloudMaterial.uniforms['uTime']!.value = time;
@@ -659,52 +622,6 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
       particleMaterial.uniforms['uTime']!.value = time;
     }
     landBorderFogMaterial.uniforms['uTime']!.value = ambient.fog ? getFogAnimationTime(time, reducedMotion) : 0;
-    if (!reducedMotion && introReveal) revealProgress.current = Math.min(1, revealProgress.current + delta / 2.6);
-    else revealProgress.current = 1;
-    const progress = revealProgress.current;
-    for (const geometry of borders) geometry.setDrawRange(0, Math.max(0, Math.floor((geometry.getAttribute('position')?.count ?? 0) * progress)));
-    const strokeWidth = clampBoundaryLineWidth(camera.position.length());
-    for (let index = 0; index < regionBoundaries.length; index += 1) {
-      const boundary = regionBoundaries[index];
-      const activeGeometry = activeBoundaryGeometries[index];
-      if (!boundary || !activeGeometry) continue;
-      const focused = boundary.regionId === activeRegion || boundary.regionId === hoveredRegion;
-      const previous = boundaryProgress.current[index] ?? 0;
-      const next = ambient.boundaryPulse ? THREE.MathUtils.damp(previous, focused ? 1 : 0, 1.9, delta) : (focused ? 1 : 0);
-      boundaryProgress.current[index] = next;
-      const activeVertexCount = activeGeometry.getAttribute('instanceStart')?.count ?? 0;
-      activeGeometry.setDrawRange(0, Math.floor(activeVertexCount * next));
-      const baseGeometry = regionBoundaryGeometries[index];
-      const baseVertexCount = baseGeometry?.getAttribute('instanceStart')?.count ?? 0;
-      baseGeometry?.setDrawRange(0, Math.floor(baseVertexCount * progress));
-      const activeLine = activeRegionLines[index];
-      if (activeLine) {
-        const material = activeLine.material as LineMaterial;
-        material.opacity = next * (0.88 + (ambient.boundaryPulse ? Math.sin(time * 0.45) * 0.025 : 0));
-        material.linewidth = strokeWidth * 1.65;
-        material.resolution.set(size.width, size.height);
-      }
-      const baseLine = regionLines[index];
-      if (baseLine) (baseLine.material as LineMaterial).resolution.set(size.width, size.height);
-    }
-    for (let index = 0; index < regionGlowMeshes.length; index += 1) {
-      const mesh = regionGlowMeshes[index];
-      const geometry = regionGlowGeometries[index];
-      if (!mesh || !geometry) continue;
-      const focused = geometry.regionId === activeRegion || geometry.regionId === hoveredRegion;
-      const highlight = THREE.MathUtils.damp(highlightProgress.current[index] ?? 0, focused ? 1 : 0, 1.65, delta);
-      const dimmed = activeRegion !== null || hoveredRegion !== null;
-      const dim = THREE.MathUtils.damp(dimProgress.current[index] ?? 0, dimmed && !focused ? 1 : 0, 1.45, delta);
-      highlightProgress.current[index] = highlight;
-      dimProgress.current[index] = dim;
-      mesh.visible = true;
-      (mesh.material as THREE.MeshBasicMaterial).opacity = highlight * (reducedMotion ? 0.17 : 0.16 + 0.015 * Math.sin(time * 0.28 + index * 0.8));
-      const dimMesh = dimRegionMeshes[index];
-      if (dimMesh) {
-        dimMesh.visible = dim > 0.006;
-        (dimMesh.material as THREE.MeshBasicMaterial).opacity = dim * 0.28;
-      }
-    }
   });
 
   return (
@@ -726,30 +643,18 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, onSel
         <primitive object={landBorderFogMaterial} attach="material" />
       </mesh>
       <Suspense fallback={null}>
-        <TerrainFromTextures globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH} reducedMotion={reducedMotion} onHeightSamplerReady={onHeightSamplerReady} u3D={terrainLighting} />
+        <TerrainFromTextures
+          globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH}
+          reducedMotion={reducedMotion}
+          onHeightSamplerReady={onHeightSamplerReady}
+          onSelectRegion={onSelectRegion}
+          onHoverRegion={setHoveredRegion}
+          activeRegion={activeRegion}
+          hoveredRegion={hoveredRegion}
+          coastTexture={coastTexture}
+          u3D={terrainLighting}
+        />
       </Suspense>
-      <group>
-        {regionGlowMeshes.map((mesh, index) => <primitive
-          key={`region-glow-${index}`}
-          object={mesh}
-          onClick={(event: ThreeEvent<MouseEvent>) => {
-            event.stopPropagation();
-            const region = regions.find((candidate) => candidate.id === regionGlowGeometries[index]?.regionId);
-            if (region) onSelectRegion(region.id);
-          }}
-          onPointerOver={(event: ThreeEvent<PointerEvent>) => { event.stopPropagation(); setHoveredRegion(regionGlowGeometries[index]?.regionId ?? null); }}
-          onPointerOut={() => setHoveredRegion(null)}
-        />)}
-        {dimRegionMeshes.map((mesh, index) => <primitive key={`region-dim-${index}`} object={mesh} />)}
-      </group>
-      <group>
-        {coastLines.map((line, index) => <primitive key={`coast-${index}`} object={line} />)}
-        {regionLines.map((line, index) => <primitive key={`region-boundary-${index}`} object={line} />)}
-        {activeRegionLines.map((line, index) => <primitive key={`region-highlight-${index}`} object={line} />)}
-      </group>
-      <group>
-        {rivers.map((river) => <Line key={river.id} points={river.points} color="#8bb7b2" lineWidth={1.35} transparent opacity={0.72} />)}
-      </group>
       {ambient.particles && <points geometry={particles} material={particleMaterial} frustumCulled={false} />}
       <group>
         {leyLineGeometry && <lineSegments geometry={leyLineGeometry}><lineBasicMaterial color="#d0b372" transparent opacity={0.54} /></lineSegments>}

@@ -156,12 +156,14 @@ describe('heightmap asset build', () => {
       const colorBytes = readFileSync(resolve(outputDirectory, 'turkey-color.png'));
       const maskBytes = readFileSync(resolve(outputDirectory, 'turkey-silhouette.png'));
       const biomeBytes = readFileSync(resolve(outputDirectory, 'turkey-biomes.png'));
+      const regionLayerBytes = readFileSync(resolve(outputDirectory, 'turkey-region-layer.png'));
       const heightmap = PNG.sync.read(heightBytes);
       const highPrecisionHeightmap = PNG.sync.read(height16Bytes);
       const packedHeightmap = PNG.sync.read(packedBytes);
       const color = PNG.sync.read(colorBytes);
       const silhouette = PNG.sync.read(maskBytes);
       const biomes = PNG.sync.read(biomeBytes);
+      const regionLayer = PNG.sync.read(regionLayerBytes);
 
       expect(heightBytes[24]).toBe(8);
       expect(heightBytes[25]).toBe(0);
@@ -175,7 +177,9 @@ describe('heightmap asset build', () => {
       expect(packedHeightmap.data).toHaveLength(packedHeightmap.width * packedHeightmap.height * 4);
       expect(createPackedHeightRgba(new Uint16Array([0, 0x1234, 65535]))).toEqual(new Uint8Array([0, 0, 0, 255, 0x12, 0x34, 0, 255, 255, 255, 0, 255]));
       expect([biomes.width, biomes.height]).toEqual([heightmap.width, heightmap.height]);
+      expect([regionLayer.width, regionLayer.height]).toEqual([heightmap.width, heightmap.height]);
       expect(biomes.data).toHaveLength(biomes.width * biomes.height * 4);
+      expect(regionLayer.data).toHaveLength(regionLayer.width * regionLayer.height * 4);
       const [cityX, cityY] = result.grid.geoToPixel(39.933, 32.86);
       const [seaX, seaY] = result.grid.geoToPixel(36.1, 26.4);
       expect(biomes.data[(Math.round(cityY) * biomes.width + Math.round(cityX)) * 4 + 3]).toBeGreaterThan(0);

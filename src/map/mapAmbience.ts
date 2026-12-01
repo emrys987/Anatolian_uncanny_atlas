@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { containsPoint } from './geo-core.mjs';
 import regionalGeo from '../data/geo/regions.geo.json';
+import riverPaths from './river-paths.json';
 import { toWorld } from './projection';
 import { terrainHeightAt } from './buildTurkeyGeometry';
 
@@ -208,13 +209,7 @@ const lakeDefinitions: { id: string; name: string; color: string; level: number;
   { id: 'beysehir', name: 'Beyşehir Gölü', color: '#718b87', level: 0.15, points: [[31.36, 37.86], [31.48, 37.98], [31.68, 38.0], [31.88, 37.86], [31.94, 37.69], [31.83, 37.55], [31.63, 37.53], [31.45, 37.63], [31.37, 37.75]] },
 ];
 
-const riverDefinitions: { id: string; name: string; points: [number, number][] }[] = [
-  { id: 'firat', name: 'Fırat', points: [[39.58, 39.7], [39.32, 39.42], [39.15, 39.12], [38.92, 38.86], [38.75, 38.5], [38.42, 38.12], [38.24, 37.72], [38.05, 37.38], [37.86, 37.04], [37.93, 36.62]] },
-  { id: 'karasu', name: 'Karasu', points: [[40.31, 40.12], [40.12, 39.92], [39.9, 39.83], [39.72, 39.72], [39.58, 39.7]] },
-  { id: 'kizilirmak', name: 'Kızılırmak', points: [[39.78, 40.24], [39.05, 40.06], [38.31, 39.63], [37.5, 39.34], [36.73, 39.27], [35.95, 39.45], [35.18, 39.72], [34.32, 39.86], [33.42, 40.08], [34.18, 40.37], [35.15, 40.52], [35.88, 40.75], [36.02, 41.08], [35.96, 41.63]] },
-  { id: 'sakarya', name: 'Sakarya', points: [[31.15, 39.83], [30.86, 40.06], [30.61, 40.3], [30.48, 40.56], [30.62, 40.78], [30.65, 41.05]] },
-  { id: 'yesilirmak', name: 'Yeşilırmak', points: [[37.13, 39.83], [36.87, 40.08], [36.58, 40.29], [36.42, 40.55], [36.36, 40.81], [36.45, 41.08], [36.42, 41.26]] },
-];
+const riverDefinitions = riverPaths as { id: string; name: string; points: [number, number][] }[];
 
 function closedShape(points: [number, number][]): THREE.Shape {
   const shape = new THREE.Shape();
@@ -320,11 +315,8 @@ export function createAmbientParticleGeometry(heightAtGeo?: (lat: number, lng: n
   return geometry;
 }
 
-export interface AmbientLayerState { fog: boolean; water: boolean; cloudShadows: boolean; particles: boolean; boundaryPulse: boolean; reliefBreathing: boolean }
+export interface AmbientLayerState { fog: boolean; water: boolean; cloudShadows: boolean; particles: boolean; reliefBreathing: boolean }
 export function getAmbientLayerState(reducedMotion: boolean): AmbientLayerState {
   const active = !reducedMotion;
-  return { fog: true, water: active, cloudShadows: active, particles: active, boundaryPulse: active, reliefBreathing: active };
-}
-export function clampBoundaryLineWidth(distance: number): number {
-  return THREE.MathUtils.clamp(22 / Math.max(distance, 0.01), 1, 2.5);
+  return { fog: true, water: active, cloudShadows: active, particles: active, reliefBreathing: active };
 }

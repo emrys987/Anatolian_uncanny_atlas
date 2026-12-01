@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTerrainSurfaces, MAX_TERRAIN_VERTICES } from '../src/map/buildTurkeyGeometry';
-import { clampBoundaryLineWidth, createAmbientParticleGeometry, createLandBorderFogTexture, createLandBorderSegments, createRegionalFogTexture, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, LAND_BORDER_PATHS, REGIONAL_FOG_PROFILE } from '../src/map/mapAmbience';
+import { createAmbientParticleGeometry, createLandBorderFogTexture, createLandBorderSegments, createRegionalFogTexture, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, LAND_BORDER_PATHS, REGIONAL_FOG_PROFILE } from '../src/map/mapAmbience';
 import { toWorld } from '../src/map/projection';
 
 describe('map ambience', () => {
@@ -26,14 +25,6 @@ describe('map ambience', () => {
     const layers = getAmbientLayerState(true);
     expect(layers.fog).toBe(true);
     expect(Object.entries(layers).filter(([layer]) => layer !== 'fog').every(([, enabled]) => enabled === false)).toBe(true);
-  });
-
-  it('keeps the boundary stroke clamped over the supported zoom range', () => {
-    for (let distance = 9; distance <= 48; distance += 1) {
-      const width = clampBoundaryLineWidth(distance);
-      expect(width).toBeGreaterThanOrEqual(1);
-      expect(width).toBeLessThanOrEqual(2.5);
-    }
   });
 
   it('defines three increasingly broad gray-fog bands along Turkey land borders', () => {
@@ -94,12 +85,5 @@ describe('map ambience', () => {
       expect(positions.getZ(index)).toBeCloseTo(terrainHeights.getX(index) + surfaceOffsets.getX(index));
     }
     geometry.dispose();
-  });
-
-  it('keeps the tessellated terrain below the vertex budget', () => {
-    const surfaces = createTerrainSurfaces();
-    const count = surfaces.reduce((total, geometry) => total + geometry.getAttribute('position').count, 0);
-    expect(count).toBeLessThanOrEqual(MAX_TERRAIN_VERTICES);
-    surfaces.forEach((geometry) => geometry.dispose());
   });
 });
