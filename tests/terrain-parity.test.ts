@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { heightAtUv, HEIGHT_GAMMA, RELIEF_MAX } from '../src/map/terrain-height';
+import { heightAtUv, HEIGHT_GAMMA, measureHeightShaderParity, RELIEF_MAX } from '../src/map/terrain-height';
 
 function makeRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -21,15 +21,17 @@ function gpuHeightReference(samples: Uint16Array, width: number, height: number,
   const y1 = Math.min(height - 1, y0 + 1);
   const fx = x - x0;
   const fy = y - y0;
-  const decodeTexel = (column: number, row: number): number => {
+  const sampleChannel = (column: number, row: number, channel: 'high' | 'low'): number => {
     const packed = samples[row * width + column] ?? 0;
-    const high = Math.floor(packed / 256);
-    const low = packed & 255;
-    return (high * 256 + low) / 65535;
+    return channel === 'high' ? Math.floor(packed / 256) : packed & 255;
   };
-  const top = decodeTexel(x0, y0) * (1 - fx) + decodeTexel(x1, y0) * fx;
-  const bottom = decodeTexel(x0, y1) * (1 - fx) + decodeTexel(x1, y1) * fx;
-  return ((top * (1 - fy) + bottom * fy) ** HEIGHT_GAMMA) * RELIEF_MAX;
+  const filteredChannel = (channel: 'high' | 'low') => {
+    const top = sampleChannel(x0, y0, channel) * (1 - fx) + sampleChannel(x1, y0, channel) * fx;
+    const bottom = sampleChannel(x0, y1, channel) * (1 - fx) + sampleChannel(x1, y1, channel) * fx;
+    return Math.floor(top * (1 - fy) + bottom * fy + 0.5);
+  };
+  const raw = (filteredChannel('high') * 256 + filteredChannel('low')) / 65535;
+  return (raw ** HEIGHT_GAMMA) * RELIEF_MAX;
 }
 
 describe('CPU/GPU terrain height parity', () => {
@@ -62,5 +64,6 @@ describe('CPU/GPU terrain height parity', () => {
 
     expect(compared).toBe(10_000);
     expect(maximumDifference).toBeLessThan(1e-3);
+    expect(measureHeightShaderParity(samples, width, height, 10_000)).toBeLessThan(1e-3);
   }, 30_000);
 });

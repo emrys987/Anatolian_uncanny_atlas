@@ -35,6 +35,7 @@ describe('terrain shader material', () => {
     expect(material.fragmentShader).toContain('fwidth(coastDistance)');
     expect(material.fragmentShader).toContain('uActiveRegion');
     expect(material.fragmentShader).toContain('uHoverRegion');
+    expect(material.fragmentShader).toContain('vec3 gold = vec3(0.79, 0.70, 0.51)');
     expect(material.fragmentShader).not.toContain('normalMap');
     material.dispose();
   });

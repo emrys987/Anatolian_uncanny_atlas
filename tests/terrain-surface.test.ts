@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTexturedTerrainGeometry, MAX_TEXTURE_TERRAIN_VERTICES } from '../src/map/buildTurkeyGeometry';
+import { createTexturedTerrainGeometry, MAX_TEXTURE_TERRAIN_VERTICES, TERRAIN_VERTEX_COUNT } from '../src/map/buildTurkeyGeometry';
 import { terrainGrid } from '../src/map/terrain-sampler';
 
 describe('regular terrain grid and coastline skirt', () => {
@@ -12,6 +12,7 @@ describe('regular terrain grid and coastline skirt', () => {
     const plane = terrainGrid.plane;
 
     expect(positions.count).toBeLessThanOrEqual(MAX_TEXTURE_TERRAIN_VERTICES);
+    expect(positions.count).toBe(TERRAIN_VERTEX_COUNT);
     expect(skirt).toBeDefined();
     expect(skirtNormal).toBeDefined();
     expect(uvs.count).toBe(positions.count);

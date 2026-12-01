@@ -16,6 +16,10 @@ const countryPolygons: PolygonCoordinates[] = geometry.type === 'Polygon' ? [geo
 export const MAX_TEXTURE_TERRAIN_VERTICES = 250_000;
 export const TERRAIN_GRID_SPACING = 0.025;
 export const TERRAIN_SKIRT_FLOOR = -0.45;
+const TERRAIN_COLUMNS = Math.ceil(terrainGrid.plane.width / TERRAIN_GRID_SPACING);
+const TERRAIN_ROWS = Math.ceil(terrainGrid.plane.height / TERRAIN_GRID_SPACING);
+const TERRAIN_SKIRT_SEGMENTS = countryPolygons.reduce((sum, polygon) => sum + (polygon[0]?.length ?? 1) - 1, 0);
+export const TERRAIN_VERTEX_COUNT = (TERRAIN_COLUMNS + 1) * (TERRAIN_ROWS + 1) + TERRAIN_SKIRT_SEGMENTS * 4;
 
 function simplifiedRing(ring: Ring): Ring {
   return simplifyRing(ring.map(([lng, lat]) => toWorld(lat, lng)), tolerance).map(([x, y]) => {
@@ -58,10 +62,10 @@ function ringArea(points: [number, number][]): number {
 
 /** Builds one even-spaced bbox grid and appends the coastline skirt to the same draw. */
 export function createTexturedTerrainGeometry(): THREE.BufferGeometry {
-  const columns = Math.ceil(terrainGrid.plane.width / TERRAIN_GRID_SPACING);
-  const rows = Math.ceil(terrainGrid.plane.height / TERRAIN_GRID_SPACING);
+  const columns = TERRAIN_COLUMNS;
+  const rows = TERRAIN_ROWS;
   const gridVertexCount = (columns + 1) * (rows + 1);
-  const skirtSegments = countryPolygons.reduce((sum, polygon) => sum + (polygon[0]?.length ?? 1) - 1, 0);
+  const skirtSegments = TERRAIN_SKIRT_SEGMENTS;
   const vertexCount = gridVertexCount + skirtSegments * 4;
   if (vertexCount > MAX_TEXTURE_TERRAIN_VERTICES) {
     throw new Error(`Terrain grid and coastline skirt need ${vertexCount} vertices; budget is ${MAX_TEXTURE_TERRAIN_VERTICES}.`);

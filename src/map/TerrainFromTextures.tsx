@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { RegionId } from '../types/folklore';
 import { regions } from '../data/regions';
 import type { TerrainHeightSampler } from './terrain-height';
-import { HEIGHT_GAMMA, RELIEF_MAX } from './terrain-height';
+import { HEIGHT_GAMMA, measureHeightShaderParity, RELIEF_MAX } from './terrain-height';
 import { createTerrainHeightSampler, readHeightmapPixels, terrainGrid } from './terrain-sampler';
 import { getRegionLayerIdAtUv, readRegionLayerIds } from './region-layer';
 import { createTexturedTerrainGeometry, TERRAIN_SKIRT_FLOOR } from './buildTurkeyGeometry';
@@ -20,6 +20,8 @@ interface TerrainFromTexturesProps {
   hoveredRegion: string | null;
   coastTexture: THREE.DataTexture | null;
   u3D: { value: number };
+  debugHeightParity?: boolean;
+  onHeightParityMeasured?: (error: number) => void;
 }
 
 const texturePaths = [
@@ -124,9 +126,9 @@ const terrainFragmentShader = `
     float active = uActiveRegion > 0.5 ? 1.0 - step(0.5, abs(regionId - uActiveRegion)) : 0.0;
     float hovered = uHoverRegion > 0.5 ? 1.0 - step(0.5, abs(regionId - uHoverRegion)) : 0.0;
     float focusedEdge = max(active, hovered) * (1.0 - smoothstep(boundaryWidth + boundaryAa, boundaryWidth * 4.0 + boundaryAa, boundaryDistance));
-    vec3 gold = vec3(0.62, 0.52, 0.33);
+    vec3 gold = vec3(0.79, 0.70, 0.51);
     vec3 riverColor = vec3(0.39, 0.52, 0.49);
-    vec3 coastColor = vec3(0.72, 0.64, 0.45);
+    vec3 coastColor = vec3(0.79, 0.70, 0.51);
     albedo = mix(albedo, gold, clamp(active * 0.12 + hovered * 0.09 + focusedEdge * 0.1, 0.0, 0.24));
     albedo = mix(albedo, riverColor, riverLine * 0.46);
     albedo = mix(albedo, gold, boundaryLine * mix(0.38, 0.66, max(active, hovered)));
@@ -178,7 +180,7 @@ export function createTerrainShaderMaterial(
       u3D,
       uGlobalFogStrength: { value: globalFogStrength },
       uGlobalFogTime: { value: 0 },
-      uGlobalFogColor: { value: new THREE.Color('#858b8c') },
+      uGlobalFogColor: { value: new THREE.Color('#7d8a6a') },
     },
     vertexShader: terrainVertexShader,
     fragmentShader: terrainFragmentShader,
@@ -190,7 +192,7 @@ export function createTerrainShaderMaterial(
   });
 }
 
-export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeightSamplerReady, onSelectRegion, onHoverRegion, activeRegion, hoveredRegion, coastTexture, u3D }: TerrainFromTexturesProps) {
+export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeightSamplerReady, onSelectRegion, onHoverRegion, activeRegion, hoveredRegion, coastTexture, u3D, debugHeightParity = false, onHeightParityMeasured }: TerrainFromTexturesProps) {
   const { gl } = useThree();
   const textures = useLoader(THREE.TextureLoader, [...texturePaths]);
   const colorTexture = textures[0]!;
@@ -228,6 +230,10 @@ export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeight
   const heightSampler = useMemo(
     () => createTerrainHeightSampler(heightPixels.samples, heightPixels.width, heightPixels.height),
     [heightPixels],
+  );
+  const heightParityError = useMemo(
+    () => debugHeightParity ? measureHeightShaderParity(heightPixels.samples, heightPixels.width, heightPixels.height) : null,
+    [debugHeightParity, heightPixels],
   );
   const geometry = useMemo(() => {
     const nextGeometry = createTexturedTerrainGeometry();
@@ -271,6 +277,10 @@ export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeight
     onHeightSamplerReady(heightSampler);
     return () => onHeightSamplerReady(null);
   }, [heightSampler, onHeightSamplerReady]);
+
+  useEffect(() => {
+    if (heightParityError !== null) onHeightParityMeasured?.(heightParityError);
+  }, [heightParityError, onHeightParityMeasured]);
 
   useEffect(() => () => {
     heightTexture.dispose();

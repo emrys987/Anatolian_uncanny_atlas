@@ -68,6 +68,18 @@
   - `npx tsc --noEmit`: geçti.
   - `npm test`: 41 dosya, 150 test geçti.
   - `npm run build`: geçti; AtlasMap 477,51 kB, Three.js vendor 752,53 kB. Three.js vendor 500 kB uyarı sınırını aşıyor.
-- Faz 6–7 — sırada.
+- Faz 6 — pin/crest katmanı ve çizim döngüsü sadeleştirildi (`terrain: project all map anchors in one layer`).
+  - Per-marker Drei `Html` kaldırıldı. Tek `PinLayer` useFrame'i, kamera/sahne boyutu değişince bütün DOM butonlarını ekrana projekte ediyor; ekran dışı ankrajlar gizleniyor. Pin ve crest butonları, erişilebilir adlar ve odak davranışı korunuyor.
+  - Fanout liderleri tek bir `LineSegments` geometrisinde birleşti. Motif çizgisi de tek geometri olarak kaldı.
+  - Canvas `frameloop="demand"` kullanıyor. Etkin haritada hareketli su/bulut/parçacıklar, debug ölçümü veya kamera hareketi kare ister; yükleme kapalıyken arka plan animasyon döngüsü başlamıyor.
+  - DPR üst sınırı 1,5. Kare aralığı 20 ms'yi bir saniye aşarsa DPR 1'e indirilir. `?debug=terrain` overlay'i p95 kare hızını, renderer draw call sayısını, arazi vertex sayısını, DPR, eğim, kamera mesafesi/hedefini ve 10.000 örnekli CPU/shader örnekleme modelinin en büyük farkını gösterir.
+  - Shader'ın filtrelenmiş RG kanallarını yuvarlama sırası CPU örnekleyiciyle eşlendi. 10.000 deterministik kara örneği için CPU/GPU shader-model farkı `< 1e-3` test ediliyor. Düzenli grid ve etek toplamı 198.397 vertex; geometri bütçesi 250.000.
+  - Yeni testler, per-marker Html/Line olmadığı, talep üzerine çizim, DPR sınırı, ekran projeksiyonu ve p95/DPR politikalarını doğruluyor.
+  - `npx tsc --noEmit`: geçti.
+  - `npm test`: 43 dosya, 155 test geçti.
+  - `npm run build`: geçti; AtlasMap 454,12 kB, Three.js vendor 752,41 kB. Three.js vendor 500 kB uyarısını aşıyor.
+  - Görsel kontrol denemesinde Codex gömülü tarayıcısı WebGL'i başlatamadı ve uygulamanın yedek ekranına geçti. Bu ortamda canlı çizim, p95 performansı ve ekran görüntüleri doğrulanamadı.
+- Faz 7 — kartografik renk cilası ve teslim raporu.
+  - Sırada.
 
 Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.
