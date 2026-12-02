@@ -43,7 +43,9 @@ describe('terrain region layer', () => {
     const biome = new THREE.DataTexture(new Uint8Array(16), 2, 2, THREE.RGBAFormat, THREE.UnsignedByteType);
     const region = new THREE.DataTexture(new Uint8Array(16), 2, 2, THREE.RGBAFormat, THREE.UnsignedByteType);
     const coast = new THREE.DataTexture(new Uint8Array(16), 2, 2, THREE.RGBAFormat, THREE.UnsignedByteType);
-    const material = createTerrainShaderMaterial(color, height, biome, region, coast, 0.3, { value: 1 });
+    const reliefLighting = { value: 1 };
+    const focusProgress = { value: 1 };
+    const material = createTerrainShaderMaterial(color, height, biome, region, coast, 0.3, reliefLighting, focusProgress);
 
     expect(material.uniforms.uRegionLayer?.value).toBe(region);
     expect(material.uniforms.uCoast?.value).toBe(coast);

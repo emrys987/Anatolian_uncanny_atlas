@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignColorPixels, detectPaintedLandBounds, flattenReliefShading, isPaintedLandColor } from '../scripts/align-color-map.mjs';
+import { alignColorPixels, despillCyanLandPixels, detectPaintedLandBounds, featherLandMask, isPaintedLandColor, measureTurquoiseArtifactRatio, processAlignedAlbedo } from '../scripts/align-color-map.mjs';
 
 function setPixel(data: Uint8Array, width: number, x: number, y: number, color: [number, number, number]) {
   const offset = (y * width + x) * 4;
@@ -48,28 +48,71 @@ describe('painted color map registration', () => {
     expect([...result.slice(offset, offset + 4)]).toEqual([72, 77, 62, 255]);
   });
 
-  it('reduces baked luminance relief and saturation while preserving the land mask', () => {
-    const width = 48;
-    const height = 24;
-    const source = new Uint8Array(width * height * 4);
+  it('uses the stricter cyan threshold and a channel-wise 3x3 land median', () => {
+    const width = 3;
+    const height = 3;
+    const pixels = new Uint8Array(width * height * 4);
     const mask = new Uint8Array(width * height).fill(255);
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const shade = 42 + (x / (width - 1)) * 178;
-        setPixel(source, width, x, y, [shade, shade * 0.78, shade * 0.56]);
+    const neighbors: [number, number, number][] = [
+      [70, 60, 10], [90, 60, 20], [90, 60, 30],
+      [100, 60, 40], [100, 123, 119], [110, 60, 50],
+      [110, 60, 60], [250, 60, 240], [130, 60, 70],
+    ];
+    neighbors.forEach((color, index) => setPixel(pixels, width, index % width, Math.floor(index / width), color));
+
+    const corrected = despillCyanLandPixels(pixels, width, height, mask);
+    const center = (1 * width + 1) * 4;
+    expect([...corrected.slice(center, center + 3)]).toEqual([105, 60, 45]);
+    expect(measureTurquoiseArtifactRatio(corrected, width, height, mask)).toBe(0);
+    expect(measureTurquoiseArtifactRatio(pixels, width, height, mask)).toBeCloseTo(1 / 9);
+  });
+
+  it('preserves original painted land RGB and only blends the two-pixel coastline into sea', () => {
+    const width = 11;
+    const height = 11;
+    const pixels = new Uint8Array(width * height * 4);
+    const mask = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) setPixel(pixels, width, x, y, [121, 116, 82]);
+    for (let y = 3; y <= 7; y += 1) {
+      for (let x = 3; x <= 7; x += 1) {
+        mask[y * width + x] = 255;
       }
     }
+    const output = processAlignedAlbedo(pixels, width, height, mask);
 
-    const result = flattenReliefShading(source, width, height, mask, 8);
-    const sourceLeft = source[(height / 2 * width + 4) * 4] ?? 0;
-    const sourceRight = source[(height / 2 * width + width - 5) * 4] ?? 0;
-    const resultLeft = result[(height / 2 * width + 4) * 4] ?? 0;
-    const resultRight = result[(height / 2 * width + width - 5) * 4] ?? 0;
-    const sourceSaturation = (source[0]! - source[1]!) / source[0]!;
-    const resultSaturation = (result[0]! - result[1]!) / result[0]!;
-
-    expect(Math.abs(resultRight - resultLeft)).toBeLessThan(Math.abs(sourceRight - sourceLeft) * 0.5);
-    expect(resultSaturation).toBeLessThan(sourceSaturation * 0.8);
-    expect(result[(height / 2 * width + 4) * 4 + 3]).toBe(255);
+    expect([...output.slice((5 * width + 5) * 4, (5 * width + 5) * 4 + 3)]).toEqual([121, 116, 82]);
+    expect([...output.slice(0, 3)]).toEqual([6, 14, 18]);
+    expect(output[(5 * width + 2) * 4]).toBeGreaterThan(6);
+    expect(output[(5 * width + 2) * 4]).toBeLessThan(121);
   });
+
+  it('cleans the center of a wider turquoise spill with the pre-feather and post-feather median passes', () => {
+    const width = 9;
+    const height = 9;
+    const pixels = new Uint8Array(width * height * 4);
+    const mask = new Uint8Array(width * height).fill(255);
+    for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) setPixel(pixels, width, x, y, [100, 90, 70]);
+    for (let y = 1; y <= 7; y += 1) for (let x = 1; x <= 7; x += 1) setPixel(pixels, width, x, y, [50, 110, 100]);
+
+    const output = processAlignedAlbedo(pixels, width, height, mask);
+    const center = (4 * width + 4) * 4;
+
+    expect([...output.slice(center, center + 3)]).toEqual([100, 90, 70]);
+    expect(measureTurquoiseArtifactRatio(output, width, height, mask)).toBe(0);
+  });
+
+  it('creates a two-pixel feather around the output-resolution land mask', () => {
+    const width = 9;
+    const height = 9;
+    const mask = new Uint8Array(width * height);
+    for (let y = 2; y <= 6; y += 1) for (let x = 2; x <= 6; x += 1) mask[y * width + x] = 255;
+
+    const feathered = featherLandMask(mask, width, height, 2);
+    expect(feathered[4 * width + 4]).toBe(255);
+    expect(feathered[4 * width + 1]).toBeGreaterThan(0);
+    expect(feathered[4 * width + 1]).toBeLessThan(255);
+    expect(feathered[4 * width + 0]).toBeGreaterThan(0);
+    expect(feathered[4 * width + 0]).toBeLessThan(feathered[4 * width + 1] ?? 0);
+  });
+
 });

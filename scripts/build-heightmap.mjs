@@ -13,7 +13,8 @@ import { buildRegionLayer } from './build-region-layer.mjs';
 export { detectPaintedLandBounds, isPaintedLandColor } from './align-color-map.mjs';
 
 const defaultRoot = process.cwd();
-export const ALBEDO_TEXTURE_WIDTH = 4096;
+export const ALBEDO_TEXTURE_WIDTH = 2730;
+export const HEIGHT_TEXTURE_WIDTH = 1024;
 const supportedExtensions = new Set(['.tif', '.tiff', '.hgt', '.asc', '.bil', '.png']);
 
 export function createAlbedoGrid(featureCollection = turkeyGeo, width = ALBEDO_TEXTURE_WIDTH) {
@@ -154,6 +155,33 @@ export function createPackedHeightRgba(samples) {
   return rgba;
 }
 
+export function downsampleHeightSamples(samples, sourceWidth, sourceHeight, targetWidth, targetHeight) {
+  if (!Number.isInteger(sourceWidth) || !Number.isInteger(sourceHeight) || sourceWidth < 1 || sourceHeight < 1
+    || !Number.isInteger(targetWidth) || !Number.isInteger(targetHeight) || targetWidth < 1 || targetHeight < 1
+    || targetWidth > sourceWidth || targetHeight > sourceHeight || samples.length !== sourceWidth * sourceHeight) {
+    throw new Error('Height sample dimensions must be valid, match the sample array, and not upscale.');
+  }
+  const output = new Uint16Array(targetWidth * targetHeight);
+  for (let targetY = 0; targetY < targetHeight; targetY += 1) {
+    const top = Math.floor(targetY * sourceHeight / targetHeight);
+    const bottom = Math.max(top + 1, Math.floor((targetY + 1) * sourceHeight / targetHeight));
+    for (let targetX = 0; targetX < targetWidth; targetX += 1) {
+      const left = Math.floor(targetX * sourceWidth / targetWidth);
+      const right = Math.max(left + 1, Math.floor((targetX + 1) * sourceWidth / targetWidth));
+      let sum = 0;
+      let count = 0;
+      for (let sourceY = top; sourceY < bottom; sourceY += 1) {
+        for (let sourceX = left; sourceX < right; sourceX += 1) {
+          sum += samples[sourceY * sourceWidth + sourceX] ?? 0;
+          count += 1;
+        }
+      }
+      output[targetY * targetWidth + targetX] = Math.round(sum / Math.max(1, count));
+    }
+  }
+  return output;
+}
+
 function parseArguments(argv) {
   const options = { inputPath: null, help: false };
   for (let index = 0; index < argv.length; index += 1) {
@@ -173,6 +201,7 @@ export async function buildHeightmap({ root = defaultRoot, inputPath = null, out
   const sourceRoot = resolve(root);
   const outputDirectory = resolve(outputDir);
   const grid = createGeoBounds(turkeyGeo);
+  const heightGrid = createGeoBounds(turkeyGeo, HEIGHT_TEXTURE_WIDTH);
   const landMask = rasterizeGeometryMask(turkeyGeo, grid, 2);
   await mkdir(outputDirectory, { recursive: true });
   await writeGrayscalePng(resolve(outputDirectory, 'turkey-silhouette.png'), grid.width, grid.height, landMask);
@@ -196,22 +225,23 @@ export async function buildHeightmap({ root = defaultRoot, inputPath = null, out
     sourceName = sourcePaths.map((path) => basename(path)).join(', ');
   }
 
-  await writeGrayscalePng(resolve(outputDirectory, 'turkey-heightmap.png'), grid.width, grid.height, samples);
-  await writeGrayscalePng(resolve(outputDirectory, 'turkey-heightmap-16bit.png'), grid.width, grid.height, samples, 16);
-  const packedHeight = createPackedHeightRgba(samples);
+  const heightSamples = downsampleHeightSamples(samples, grid.width, grid.height, heightGrid.width, heightGrid.height);
+  await writeGrayscalePng(resolve(outputDirectory, 'turkey-heightmap.png'), heightGrid.width, heightGrid.height, heightSamples);
+  await writeGrayscalePng(resolve(outputDirectory, 'turkey-heightmap-16bit.png'), heightGrid.width, heightGrid.height, heightSamples, 16);
+  const packedHeight = createPackedHeightRgba(heightSamples);
   await writeFile(resolve(outputDirectory, 'turkey-height-rg.png'), PNG.sync.write(
-    { width: grid.width, height: grid.height, data: Buffer.from(packedHeight) },
+    { width: heightGrid.width, height: heightGrid.height, data: Buffer.from(packedHeight) },
     { colorType: 6, inputColorType: 6, bitDepth: 8, deflateLevel: 9 },
   ));
   await rm(resolve(outputDirectory, 'turkey-normal.png'), { force: true });
   const colorPath = resolve(sourceRoot, 'assets', 'turkey-color-source.png');
   const colorGrid = createAlbedoGrid(turkeyGeo, colorWidth);
   const colorLandMask = rasterizeGeometryMask(turkeyGeo, colorGrid, 2);
-  await alignColorMap({ root: sourceRoot, sourcePath: colorPath, outputPath: resolve(outputDirectory, 'turkey-color.png'), grid: colorGrid, landMask: colorLandMask });
+  const colorReport = await alignColorMap({ root: sourceRoot, sourcePath: colorPath, outputPath: resolve(outputDirectory, 'turkey-color.png'), grid: colorGrid, landMask: colorLandMask });
   await buildRegionLayer({ outputPath: resolve(outputDirectory, 'turkey-region-layer.png'), width: grid.width });
   await buildBiomeMap({ outputPath: resolve(outputDirectory, 'turkey-biomes.png'), width: grid.width });
-  console.log(`Heightmap üretildi: ${grid.width}x${grid.height} · kaynak: ${sourceName}`);
-  return { grid, landMask, samples, source: sourceName };
+  console.log(`Heightmap üretildi: ${heightGrid.width}x${heightGrid.height} · kaynak: ${sourceName}`);
+  return { grid, heightGrid, landMask, samples, heightSamples, colorReport, source: sourceName };
 }
 
 async function main() {

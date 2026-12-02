@@ -10,119 +10,109 @@ const sourceName = 'turkey-color-source.png';
 const edgeMarginRatio = 0.005;
 const seaColor = [6, 14, 18];
 const landFallbackColor = [72, 77, 62];
-const albedoReferenceLuminance = 120;
-const sagePalette = [125, 138, 106];
-const siennaPalette = [169, 122, 82];
-const slatePalette = [111, 116, 114];
 
-function clamp(value, minimum, maximum) {
-  return Math.max(minimum, Math.min(maximum, value));
+function isCyanLandArtifact(data, offset) {
+  const red = data[offset] ?? 0;
+  return (data[offset + 1] ?? 0) > red + 22 && (data[offset + 2] ?? 0) > red + 18;
 }
 
-/** Keeps the source painting intact while nudging its main hues toward the subdued atlas palette. */
-export function gradeMutedCartographicColor(red, green, blue, luminance) {
-  const palette = green >= red * 1.02 && green >= blue * 1.02
-    ? sagePalette
-    : red > green * 1.08 && green > blue * 1.02
-      ? siennaPalette
-      : slatePalette;
-  const channels = [red, green, blue];
-  const originalLuminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
-  return channels.map((channel, index) => (luminance + (channel - originalLuminance) * 0.75) * 0.88 + (palette[index] ?? 0) * 0.12);
+function median(values) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[middle] ?? 0;
+  return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
-/** Removes broad baked hillshade and lowers paint saturation without sampling sea pixels. */
-export function flattenReliefShading(rgba, width, height, landMask, radius = 24) {
-  const pixelCount = width * height;
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) throw new Error('Albedo dimensions must be positive integers.');
-  if (rgba.length !== pixelCount * 4 || landMask.length !== pixelCount) throw new Error('Albedo color and land mask dimensions differ.');
-  if (!Number.isInteger(radius) || radius < 1 || radius > 128) throw new Error('Albedo blur radius must be an integer from 1 to 128.');
-
-  const horizontalLuminance = new Float32Array(pixelCount);
-  const horizontalWeight = new Float32Array(pixelCount);
-  const blurredLuminance = new Float32Array(pixelCount);
+function despillCyanLandPass(source, width, height, landMask) {
+  const output = Buffer.from(source);
   for (let y = 0; y < height; y += 1) {
-    let luminanceSum = 0;
-    let weightSum = 0;
-    for (let x = 0; x <= Math.min(width - 1, radius); x += 1) {
-      const pixel = y * width + x;
-      const weight = (landMask[pixel] ?? 0) / 255;
-      const offset = pixel * 4;
-      const luminance = (rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722;
-      luminanceSum += luminance * weight;
-      weightSum += weight;
-    }
     for (let x = 0; x < width; x += 1) {
       const pixel = y * width + x;
-      horizontalLuminance[pixel] = luminanceSum;
-      horizontalWeight[pixel] = weightSum;
-      const entering = x + radius + 1;
-      const leaving = x - radius;
-      if (entering < width) {
-        const next = y * width + entering;
-        const weight = (landMask[next] ?? 0) / 255;
-        const offset = next * 4;
-        luminanceSum += ((rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722) * weight;
-        weightSum += weight;
+      const offset = pixel * 4;
+      if ((landMask[pixel] ?? 0) < 128 || !isCyanLandArtifact(source, offset)) continue;
+      const samples = [[], [], []];
+      for (let neighborY = Math.max(0, y - 1); neighborY <= Math.min(height - 1, y + 1); neighborY += 1) {
+        for (let neighborX = Math.max(0, x - 1); neighborX <= Math.min(width - 1, x + 1); neighborX += 1) {
+          if (neighborX === x && neighborY === y) continue;
+          const neighbor = neighborY * width + neighborX;
+          const neighborOffset = neighbor * 4;
+          if ((landMask[neighbor] ?? 0) < 128 || isCyanLandArtifact(source, neighborOffset)) continue;
+          for (let channel = 0; channel < 3; channel += 1) samples[channel]?.push(source[neighborOffset + channel] ?? 0);
+        }
       }
-      if (leaving >= 0) {
-        const previous = y * width + leaving;
-        const weight = (landMask[previous] ?? 0) / 255;
-        const offset = previous * 4;
-        luminanceSum -= ((rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722) * weight;
-        weightSum -= weight;
-      }
+      if ((samples[0]?.length ?? 0) === 0) continue;
+      for (let channel = 0; channel < 3; channel += 1) output[offset + channel] = Math.round(median(samples[channel] ?? []));
     }
-  }
-
-  for (let x = 0; x < width; x += 1) {
-    let luminanceSum = 0;
-    let weightSum = 0;
-    for (let y = 0; y <= Math.min(height - 1, radius); y += 1) {
-      const pixel = y * width + x;
-      luminanceSum += horizontalLuminance[pixel] ?? 0;
-      weightSum += horizontalWeight[pixel] ?? 0;
-    }
-    for (let y = 0; y < height; y += 1) {
-      const pixel = y * width + x;
-      blurredLuminance[pixel] = weightSum > 0 ? luminanceSum / weightSum : albedoReferenceLuminance;
-      const entering = y + radius + 1;
-      const leaving = y - radius;
-      if (entering < height) {
-        const next = entering * width + x;
-        luminanceSum += horizontalLuminance[next] ?? 0;
-        weightSum += horizontalWeight[next] ?? 0;
-      }
-      if (leaving >= 0) {
-        const previous = leaving * width + x;
-        luminanceSum -= horizontalLuminance[previous] ?? 0;
-        weightSum -= horizontalWeight[previous] ?? 0;
-      }
-    }
-  }
-
-  const output = Buffer.alloc(pixelCount * 4);
-  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-    const offset = pixel * 4;
-    const coverage = (landMask[pixel] ?? 0) / 255;
-    if (coverage < 0.01) {
-      output[offset] = rgba[offset] ?? seaColor[0];
-      output[offset + 1] = rgba[offset + 1] ?? seaColor[1];
-      output[offset + 2] = rgba[offset + 2] ?? seaColor[2];
-      output[offset + 3] = 255;
-      continue;
-    }
-    const luminance = (rgba[offset] ?? 0) * 0.2126 + (rgba[offset + 1] ?? 0) * 0.7152 + (rgba[offset + 2] ?? 0) * 0.0722;
-    const reliefRatio = clamp(albedoReferenceLuminance / Math.max(1, blurredLuminance[pixel] ?? albedoReferenceLuminance), 0.55, 1.65);
-    const flattenedLuminance = luminance * reliefRatio;
-    const originalRed = rgba[offset] ?? 0;
-    const originalGreen = rgba[offset + 1] ?? 0;
-    const originalBlue = rgba[offset + 2] ?? 0;
-    const graded = gradeMutedCartographicColor(originalRed, originalGreen, originalBlue, flattenedLuminance);
-    for (let channel = 0; channel < 3; channel += 1) output[offset + channel] = Math.round(clamp(graded[channel] ?? 0, 0, 255));
-    output[offset + 3] = 255;
   }
   return output;
+}
+
+export function despillCyanLandPixels(rgba, width, height, landMask) {
+  const pixelCount = width * height;
+  if (rgba.length !== pixelCount * 4 || landMask.length !== pixelCount) throw new Error('Albedo color and land mask dimensions differ.');
+  return despillCyanLandPass(despillCyanLandPass(rgba, width, height, landMask), width, height, landMask);
+}
+
+export function measureTurquoiseArtifactRatio(rgba, width, height, landMask) {
+  const pixelCount = width * height;
+  if (rgba.length !== pixelCount * 4 || landMask.length !== pixelCount) throw new Error('Albedo color and land mask dimensions differ.');
+  let landPixels = 0;
+  let artifacts = 0;
+  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
+    if ((landMask[pixel] ?? 0) < 128) continue;
+    landPixels += 1;
+    if (isCyanLandArtifact(rgba, pixel * 4)) artifacts += 1;
+  }
+  return artifacts / Math.max(1, landPixels);
+}
+
+export function featherLandMask(landMask, width, height, radius = 2) {
+  const pixelCount = width * height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
+    || landMask.length !== pixelCount || !Number.isInteger(radius) || radius < 1 || radius > 8) {
+    throw new Error('Land mask dimensions must be valid and feather radius must be an integer from 1 to 8.');
+  }
+  const horizontal = new Float32Array(pixelCount);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const left = Math.max(0, x - radius);
+      const right = Math.min(width - 1, x + radius);
+      let sum = 0;
+      for (let sampleX = left; sampleX <= right; sampleX += 1) sum += landMask[y * width + sampleX] ?? 0;
+      horizontal[y * width + x] = sum / Math.max(1, right - left + 1);
+    }
+  }
+  const feathered = new Uint8Array(pixelCount);
+  for (let y = 0; y < height; y += 1) {
+    const top = Math.max(0, y - radius);
+    const bottom = Math.min(height - 1, y + radius);
+    for (let x = 0; x < width; x += 1) {
+      let sum = 0;
+      for (let sampleY = top; sampleY <= bottom; sampleY += 1) sum += horizontal[sampleY * width + x] ?? 0;
+      feathered[y * width + x] = Math.round(sum / Math.max(1, bottom - top + 1));
+    }
+  }
+  return feathered;
+}
+
+function blendAlbedoToSea(rgba, featheredMask) {
+  const output = Buffer.from(rgba);
+  for (let pixel = 0; pixel < featheredMask.length; pixel += 1) {
+    const coverage = (featheredMask[pixel] ?? 0) / 255;
+    if (coverage >= 1) continue;
+    const offset = pixel * 4;
+    for (let channel = 0; channel < 3; channel += 1) {
+      output[offset + channel] = Math.round((seaColor[channel] ?? 0) * (1 - coverage) + (rgba[offset + channel] ?? 0) * coverage);
+    }
+  }
+  return output;
+}
+
+export function processAlignedAlbedo(rgba, width, height, landMask) {
+  const despilled = despillCyanLandPixels(rgba, width, height, landMask);
+  const featheredMask = featherLandMask(landMask, width, height, 2);
+  const feathered = blendAlbedoToSea(despilled, featheredMask);
+  return despillCyanLandPixels(feathered, width, height, landMask);
 }
 
 export function isPaintedLandColor(red, green, blue) {
@@ -310,9 +300,10 @@ export async function alignColorMap({ root = defaultRoot, sourcePath = resolve(r
   const registeredSourceBounds = validateBounds(manualBounds ?? detectedBounds, sourceImage.width, sourceImage.height, 'Source bounds');
   const targetBounds = findMaskBounds(landMask, grid.width, grid.height);
   const registered = alignColorPixels(sourceImage.data, sourceImage.width, sourceImage.height, grid.width, grid.height, registeredSourceBounds, targetBounds);
-  const data = flattenReliefShading(registered, grid.width, grid.height, landMask);
+  const data = processAlignedAlbedo(registered, grid.width, grid.height, landMask);
+  const turquoiseArtifactRatio = measureTurquoiseArtifactRatio(data, grid.width, grid.height, landMask);
   await writeFile(outputPath, PNG.sync.write({ width: grid.width, height: grid.height, data }, { colorType: 2, inputColorType: 6, bitDepth: 8, deflateLevel: 9 }));
-  return { width: grid.width, height: grid.height, sourceBounds: registeredSourceBounds, targetBounds };
+  return { width: grid.width, height: grid.height, sourceBounds: registeredSourceBounds, targetBounds, turquoiseArtifactRatio };
 }
 
 async function main() {

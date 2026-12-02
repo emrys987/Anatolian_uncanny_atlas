@@ -1,8 +1,8 @@
 import turkeyGeo from '../data/geo/turkey.geo.json';
 import { createGeoBounds } from '../../scripts/geo-bounds.mjs';
 
-export const HEIGHT_GAMMA = 1.6;
-export const RELIEF_MAX = 0.62;
+export const HEIGHT_GAMMA = 1.75;
+export const RELIEF_MAX = 0.6;
 export const terrainGrid = createGeoBounds(turkeyGeo);
 
 export type TerrainHeightSampler = (latitude: number, longitude: number) => number;

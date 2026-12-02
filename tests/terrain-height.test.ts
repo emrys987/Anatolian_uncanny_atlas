@@ -18,12 +18,12 @@ describe('single-source terrain height', () => {
   });
 
   it('uses the fixed gamma curve and relief ceiling', () => {
-    expect(HEIGHT_GAMMA).toBe(1.6);
-    expect(RELIEF_MAX).toBe(0.62);
+    expect(HEIGHT_GAMMA).toBe(1.75);
+    expect(RELIEF_MAX).toBe(0.6);
     expect(RELIEF_MAX).toBeLessThanOrEqual(terrainGrid.plane.width * 0.04);
     expect(heightAtUv(new Uint16Array([0]), 1, 1, 0.5, 0.5)).toBe(0);
-    expect(heightAtUv(new Uint16Array([32768]), 1, 1, 0.5, 0.5)).toBeCloseTo((32768 / 65535) ** 1.6 * 0.62);
-    expect(heightAtUv(new Uint16Array([65535]), 1, 1, 0.5, 0.5)).toBe(0.62);
+    expect(heightAtUv(new Uint16Array([32768]), 1, 1, 0.5, 0.5)).toBeCloseTo((32768 / 65535) ** 1.75 * 0.6);
+    expect(heightAtUv(new Uint16Array([65535]), 1, 1, 0.5, 0.5)).toBe(0.6);
   });
 
   it('maps geographic raster pixels into the same north-up UV convention', () => {

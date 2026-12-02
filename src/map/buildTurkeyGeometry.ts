@@ -15,14 +15,16 @@ const heightCap = RELIEF_MAX;
 const countryPolygons: PolygonCoordinates[] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
 export const MAX_TEXTURE_TERRAIN_VERTICES = 250_000;
 export const TERRAIN_GRID_SPACING = 0.025;
-export const TERRAIN_SKIRT_FLOOR = -0.45;
+export const TERRAIN_SKIRT_FLOOR = -0.32;
+export const TERRAIN_SKIRT_SIMPLIFICATION_TOLERANCE = 0.001953125;
 const TERRAIN_COLUMNS = Math.ceil(terrainGrid.plane.width / TERRAIN_GRID_SPACING);
 const TERRAIN_ROWS = Math.ceil(terrainGrid.plane.height / TERRAIN_GRID_SPACING);
-const TERRAIN_SKIRT_SEGMENTS = countryPolygons.reduce((sum, polygon) => sum + (polygon[0]?.length ?? 1) - 1, 0);
+const countrySkirtRings = countryPolygons.map((polygon) => simplifiedRing(polygon[0] ?? [], TERRAIN_SKIRT_SIMPLIFICATION_TOLERANCE));
+const TERRAIN_SKIRT_SEGMENTS = countrySkirtRings.reduce((sum, ring) => sum + Math.max(0, ring.length - 1), 0);
 export const TERRAIN_VERTEX_COUNT = (TERRAIN_COLUMNS + 1) * (TERRAIN_ROWS + 1) + TERRAIN_SKIRT_SEGMENTS * 4;
 
-function simplifiedRing(ring: Ring): Ring {
-  return simplifyRing(ring.map(([lng, lat]) => toWorld(lat, lng)), tolerance).map(([x, y]) => {
+function simplifiedRing(ring: Ring, epsilon = tolerance): Ring {
+  return simplifyRing(ring.map(([lng, lat]) => toWorld(lat, lng)), epsilon).map(([x, y]) => {
     const [lat, lng] = toGeo(x, y);
     return [lng, lat];
   });
@@ -74,6 +76,7 @@ export function createTexturedTerrainGeometry(): THREE.BufferGeometry {
   const positions = new Float32Array(vertexCount * 3);
   const uvs = new Float32Array(vertexCount * 2);
   const skirt = new Float32Array(vertexCount);
+  const skirtFace = new Float32Array(vertexCount);
   const skirtNormals = new Float32Array(vertexCount * 3);
   const indexCount = columns * rows * 6 + skirtSegments * 6;
   const indices = new Uint32Array(indexCount);
@@ -110,8 +113,7 @@ export function createTexturedTerrainGeometry(): THREE.BufferGeometry {
     }
   }
 
-  for (const polygon of countryPolygons) {
-    const ring = polygon[0] ?? [];
+  for (const ring of countrySkirtRings) {
     const localPoints = ring.map(([longitude, latitude]) => {
       const [x, y] = toWorld(latitude, longitude);
       return [x - terrainGrid.plane.centerX, y - terrainGrid.plane.centerY] as [number, number];
@@ -137,16 +139,26 @@ export function createTexturedTerrainGeometry(): THREE.BufferGeometry {
         uvs[vertex * 2] = pointIndex[0] / width + 0.5;
         uvs[vertex * 2 + 1] = pointIndex[1] / height + 0.5;
         skirt[vertex] = skirtValue;
+        skirtFace[vertex] = 1;
         skirtNormals[vertex * 3] = normalX;
         skirtNormals[vertex * 3 + 1] = normalY;
         vertex += 1;
       }
-      indices[index++] = base;
-      indices[index++] = base + 1;
-      indices[index++] = base + 2;
-      indices[index++] = base + 2;
-      indices[index++] = base + 1;
-      indices[index++] = base + 3;
+      if (outward > 0) {
+        indices[index++] = base;
+        indices[index++] = base + 1;
+        indices[index++] = base + 2;
+        indices[index++] = base + 2;
+        indices[index++] = base + 1;
+        indices[index++] = base + 3;
+      } else {
+        indices[index++] = base;
+        indices[index++] = base + 2;
+        indices[index++] = base + 1;
+        indices[index++] = base + 2;
+        indices[index++] = base + 3;
+        indices[index++] = base + 1;
+      }
     }
   }
 
@@ -154,6 +166,7 @@ export function createTexturedTerrainGeometry(): THREE.BufferGeometry {
   result.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   result.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   result.setAttribute('aSkirt', new THREE.BufferAttribute(skirt, 1));
+  result.setAttribute('aSkirtFace', new THREE.BufferAttribute(skirtFace, 1));
   result.setAttribute('aSkirtNormal', new THREE.BufferAttribute(skirtNormals, 3));
   result.setIndex(new THREE.BufferAttribute(indices, 1));
   result.computeBoundingSphere();

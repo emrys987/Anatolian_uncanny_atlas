@@ -40,6 +40,8 @@ describe('CPU/GPU terrain height parity', () => {
     const silhouette = PNG.sync.read(readFileSync(resolve(process.cwd(), 'public/terrain/turkey-silhouette.png')));
     const width = heightPng.width;
     const height = heightPng.height;
+    const silhouetteWidth = silhouette.width;
+    const silhouetteHeight = silhouette.height;
     const samples = new Uint16Array(width * height);
     for (let index = 0; index < samples.length; index += 1) {
       const offset = index * 4;
@@ -52,7 +54,9 @@ describe('CPU/GPU terrain height parity', () => {
     while (compared < 10_000) {
       const x = Math.floor(random() * width);
       const y = Math.floor(random() * height);
-      const land = silhouette.data[(y * width + x) * 4] ?? 0;
+      const maskX = Math.min(silhouetteWidth - 1, Math.floor((x + 0.5) * silhouetteWidth / width));
+      const maskY = Math.min(silhouetteHeight - 1, Math.floor((y + 0.5) * silhouetteHeight / height));
+      const land = silhouette.data[(maskY * silhouetteWidth + maskX) * 4] ?? 0;
       if (land === 0) continue;
       const u = (x + random()) / width;
       const v = 1 - (y + random()) / height;

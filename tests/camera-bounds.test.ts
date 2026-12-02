@@ -29,13 +29,24 @@ describe('map camera bounds', () => {
     expect(fit.distance).toBeGreaterThan(7);
   });
 
-  it('uses a 30-degree oblique pitch for focused camera poses', () => {
-    expect(CAMERA_TILT_DEGREES).toBe(30);
+  it('uses a 42-degree oblique pitch for focused camera poses', () => {
+    expect(CAMERA_TILT_DEGREES).toBe(42);
     const points: [number, number][] = [[0, 0], [0, 8], [1, 8], [1, 0]];
     const focused = fitRegionBounds(points, 0.8);
     const topDown = fitRegionBounds(points, 0.8, 0, 0);
     expect(focused.distance).toBeGreaterThan(6);
     expect(topDown.distance).toBeGreaterThan(0);
+  });
+
+  it('zooms into a region and applies the regional camera floor instead of the overview floor', async () => {
+    const module = await import('../src/map/camera-bounds');
+    const getRegionFocusDistance = Reflect.get(module, 'getRegionFocusDistance');
+    expect(getRegionFocusDistance).toBeTypeOf('function');
+    if (typeof getRegionFocusDistance !== 'function') return;
+
+    expect(getRegionFocusDistance(10)).toBeCloseTo(6.5);
+    expect(getRegionFocusDistance(5)).toBeCloseTo(4.25);
+    expect(getRegionFocusDistance(3)).toBeCloseTo(4.25);
   });
 
   it('keeps the overview top-down and tilts only for a regional view', () => {

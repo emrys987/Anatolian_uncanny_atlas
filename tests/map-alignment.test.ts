@@ -23,13 +23,19 @@ function maskBounds(mask: Uint8Array, width: number, height: number) {
 
 describe('painted map alignment', () => {
   it('registers the painted land bounds to the silhouette and keeps inland references on land', () => {
-    const grid = createGeoBounds(turkeyGeo, 4096);
-    const mask = rasterizeGeometryMask(turkeyGeo, grid);
     const image = PNG.sync.read(readFileSync('public/terrain/turkey-color.png'));
+    const grid = createGeoBounds(turkeyGeo, image.width);
+    const mapFeature = turkeyGeo.features[0]!;
+    const mapGeometry = mapFeature.geometry;
+    const mainlandGeometry = mapGeometry.type === 'MultiPolygon'
+      ? { ...mapGeometry, coordinates: mapGeometry.coordinates.slice(0, 2) }
+      : mapGeometry;
+    const mainlandMask = rasterizeGeometryMask({ type: 'FeatureCollection', features: [{ ...mapFeature, geometry: mainlandGeometry }] }, grid);
+    const countryMask = rasterizeGeometryMask(turkeyGeo, grid);
     const source = PNG.sync.read(readFileSync('assets/turkey-color-source.png'));
     const sourceLandBounds = detectPaintedLandBounds(source.data, source.width, source.height);
     const paintedBounds = detectPaintedLandBounds(image.data, image.width, image.height);
-    const silhouetteBounds = maskBounds(mask, grid.width, grid.height);
+    const silhouetteBounds = maskBounds(mainlandMask, grid.width, grid.height);
 
     expect(sourceLandBounds.right, 'dark edge band is excluded from source land bounds').toBeLessThan(source.width - 8);
     for (const edge of ['left', 'top', 'right', 'bottom'] as const) {
@@ -43,7 +49,7 @@ describe('painted map alignment', () => {
     for (const [name, latitude, longitude] of references) {
       const [x, y] = grid.geoToPixel(latitude, longitude);
       const index = Math.round(y) * grid.width + Math.round(x);
-      expect(mask[index], `${name} country mask`).toBeGreaterThan(0);
+      expect(countryMask[index], `${name} country mask`).toBeGreaterThan(0);
       let landVotes = 0;
       for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
         const pixel = ((Math.round(y) + dy) * image.width + Math.round(x) + dx) * 4;

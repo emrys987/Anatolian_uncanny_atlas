@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { folkloreData } from '../src/data/folkloreData';
+import { activeFolkloreData } from '../src/data/activeFolkloreData';
 import { buildMapPins, getPinFanoutOffsets } from '../src/map/entity-pins';
 import regionalGeometry from '../src/data/geo/regions.geo.json';
 import { containsPoint, toGeo, toWorld } from '../src/map/geo-core.mjs';
@@ -47,7 +48,7 @@ describe('entity map pins', () => {
       ['ege-cingene-bohcaci', 'Bohçacı'],
       ['ege-organci-bobrekci', 'Organcı'],
       ['akdeniz-cukurova-alkusu-kusbogmasi-suya-boncuk-atan-kus', 'Alkuşu'],
-      ['soz-varligi-ic-anadolu', 'Hortlak'],
+      ['soz-varligi-ic-anadolu', 'Goncolos'],
       ['ic-anadolu-alkarisi-albasti', 'Alkarısı'],
       ['karadeniz-rize-cazi-cazikarisi-lohusa-ve-yeni-dogan-cevresindeki-saldirgan-disi-varlik', 'Cazi'],
       ['karadeniz-giresun-cepni-varyanti-cadi-cazu-cazi-oburun-yeni-doganin-cigerine-veya-kalbine-yonelmesi', 'Cazu'],
@@ -56,6 +57,20 @@ describe('entity map pins', () => {
       ['karadeniz-congolos-goncolos-karakoncolos-belgelenen-ad-sinirli-karadeniz-ayrintisi', 'Karakoncolos'],
       ['dogu-anadolu-alkarisi-albasti-dogu-anadolu-daki-genel-varyant', 'Albastı'],
       ['dogu-anadolu-agirlik-karabasan-bingol-de-olaganustu-varlik-ve-uyku-korkusu', 'Karabasan'],
+      ['akdeniz-cukurova-da-igneyle-yakalanan-alkarisi-ve-yedi-yillik-hizmet', 'Alkarısı'],
+      ['akdeniz-cukurova-kirk-basmasi-erkek-tanigin-kisisel-gece-deneyimi', 'Kırk Basması'],
+      ['ic-anadolu-at-binen-cin', 'Cin'],
+      ['karadeniz-artvin-varyanti-cadi-oburun-insan-ve-hayvan-yavrusuna-musallat-olmasi', 'Cadı'],
+      ['dogu-anadolu-erzincan-kemaliye-alkarisi-firat-karasu-su-varligi', 'Alkarısı'],
+      ['dogu-anadolu-kara-kura-erzurum-erzincan-da-lohusanin-cigerini-goturen-varlik', 'Kara-kura'],
+      ['dogu-anadolu-kamos-harput-ta-uyuyanin-uzerine-coken-gece-varligi', 'Kamos'],
+      ['guneydogu-anadolu-lohusanin-koyunlar-arasindaki-golge-tarafindan-ele-gecirilmesi', 'Koyunların Arasındaki Gölge'],
+      ['guneydogu-anadolu-atin-yelesini-oren-hacire-adli-disi-cin', 'Hacire'],
+      ['guneydogu-anadolu-pirabok-un-firat-a-donusu-ve-cin-ailesi-tarafindan-parcalanmasi', 'Pirabok'],
+      ['guneydogu-anadolu-ganim-hamile-kadinlara-ve-insanlara-dadanan-disi-varlik', 'Ğanim'],
+      ['guneydogu-anadolu-kedi-bicimli-mezar-bekcisi', 'Mezar Bekçisi'],
+      ['guneydogu-anadolu-sevresk-in-gece-kapi-calmasi-ve-odunlarin-sicramasi', 'Şevresk'],
+      ['guneydogu-anadolu-olen-cocuklarin-serce-olarak-donusu', 'Dönen Serçeler'],
     ]);
 
     for (const [id, label] of chosenLabels) {
@@ -63,6 +78,17 @@ describe('entity map pins', () => {
       expect(pin?.name, `Expected concise pin label for ${id}`).toBe(label);
       expect(pin?.records[0]?.name, `Expected source title to remain for ${id}`).not.toBe(label);
     }
+  });
+
+  it('builds all selected main-branch records into 40 pins without losing a record', () => {
+    const activePins = buildMapPins(activeFolkloreData);
+    const pinRecordIds = activePins.flatMap((pin) => pin.records.map((record) => record.id));
+
+    expect(activeFolkloreData).toHaveLength(41);
+    expect(activePins).toHaveLength(40);
+    expect(new Set(pinRecordIds)).toEqual(new Set(activeFolkloreData.map((record) => record.id)));
+    expect(activePins.find((pin) => pin.id === 'bocuk-camlica')?.records).toHaveLength(2);
+    expect(activePins.some((pin) => pin.records.some((record) => record.id === 'ege-marsik'))).toBe(false);
   });
 
   it('fans out collocated pins deterministically while retaining distinct IDs', () => {

@@ -17,7 +17,7 @@
     "geo:heightmap": "node scripts/build-heightmap.mjs",
     "geo:region-layer": "node scripts/build-region-layer.mjs",
     "geo:dem:srtm": "node scripts/srtm-dem.mjs",
-    "verify:map": "node scripts/verify-map-visual.mjs"
+    "verify:map": "node scripts/verify-albedo-fidelity.mjs && node scripts/verify-map-visual.mjs"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",

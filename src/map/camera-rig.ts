@@ -1,5 +1,6 @@
 export const CAMERA_TWEEN_SECONDS = 1.1;
-export const CAMERA_TILT_DEGREES = 30;
+export const CAMERA_TILT_DEGREES = 42;
+export const OVERVIEW_RELIEF_FLOOR = 0.22;
 export const CAMERA_MIN_DISTANCE = 6;
 export const CAMERA_WHEEL_SENSITIVITY = 0.001;
 
@@ -9,6 +10,11 @@ export interface CameraPose {
   target: CameraTarget;
   distance: number;
   tiltDegrees: number;
+}
+
+export interface RegionFocusEffects {
+  fogVisibility: number;
+  neighborBrightness: number;
 }
 
 export interface CameraTargetBounds {
@@ -26,6 +32,12 @@ function positiveDistance(distance: number): number {
   return Math.max(0.001, finiteOr(distance, 0.001));
 }
 
+export function clampCameraDistance(distance: number, minDistance: number, maxDistance: number): number {
+  const min = Math.max(0.001, finiteOr(minDistance, CAMERA_MIN_DISTANCE));
+  const max = Math.max(min, finiteOr(maxDistance, min));
+  return Math.max(min, Math.min(max, positiveDistance(distance)));
+}
+
 export function easeInOutCubic(progress: number): number {
   const t = Math.max(0, Math.min(1, finiteOr(progress, 0)));
   return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
@@ -34,6 +46,19 @@ export function easeInOutCubic(progress: number): number {
 export function get3DTransitionProgress(tiltDegrees: number): number {
   const t = Math.max(0, Math.min(1, finiteOr(tiltDegrees, 0) / CAMERA_TILT_DEGREES));
   return t * t * (3 - 2 * t);
+}
+
+export function getReliefLightingProgress(tiltDegrees: number): number {
+  const focusProgress = get3DTransitionProgress(tiltDegrees);
+  return OVERVIEW_RELIEF_FLOOR + (1 - OVERVIEW_RELIEF_FLOOR) * focusProgress;
+}
+
+export function getRegionFocusEffects(progress: number): RegionFocusEffects {
+  const t = Math.max(0, Math.min(1, finiteOr(progress, 0)));
+  return {
+    fogVisibility: 1 + (0.1 - 1) * t,
+    neighborBrightness: 1 + (0.82 - 1) * t,
+  };
 }
 
 export function interpolateCameraPose(from: CameraPose, to: CameraPose, progress: number): CameraPose {
@@ -94,10 +119,12 @@ export function zoomCameraPoseAroundPoint(
   sensitivity = CAMERA_WHEEL_SENSITIVITY,
 ): CameraPose {
   const currentDistance = positiveDistance(pose.distance);
-  const min = Math.max(0.001, finiteOr(minDistance, CAMERA_MIN_DISTANCE));
-  const max = Math.max(min, finiteOr(maxDistance, min));
   const delta = finiteOr(deltaY, 0);
-  const nextDistance = Math.max(min, Math.min(max, currentDistance * Math.exp(delta * finiteOr(sensitivity, CAMERA_WHEEL_SENSITIVITY))));
+  const nextDistance = clampCameraDistance(
+    currentDistance * Math.exp(delta * finiteOr(sensitivity, CAMERA_WHEEL_SENSITIVITY)),
+    minDistance,
+    maxDistance,
+  );
   const ratio = nextDistance / currentDistance;
   return {
     target: [

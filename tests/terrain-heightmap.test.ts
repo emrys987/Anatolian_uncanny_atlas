@@ -7,17 +7,17 @@ import { PNG } from 'pngjs';
 import turkeyGeo from '../src/data/geo/turkey.geo.json';
 import { createGeoBounds, rasterizeGeometryMask } from '../scripts/geo-bounds.mjs';
 import { createFallbackElevations, normalizeElevations, normalizeSrtmElevations, sampleBilinear } from '../scripts/heightmap-core.mjs';
-import { ALBEDO_TEXTURE_WIDTH, buildHeightmap, createAlbedoGrid, createPackedHeightRgba, sampleDemSources } from '../scripts/build-heightmap.mjs';
+import { ALBEDO_TEXTURE_WIDTH, buildHeightmap, createAlbedoGrid, createPackedHeightRgba, downsampleHeightSamples, HEIGHT_TEXTURE_WIDTH, sampleDemSources } from '../scripts/build-heightmap.mjs';
 import regionalGeo from '../src/data/geo/regions.geo.json';
 import { buildBiomePixels, BIOME_PALETTES } from '../scripts/build-biome-map.mjs';
 
 describe('terrain heightmap alignment', () => {
-  it('provides a 4096x1728 albedo target aligned to the map projection', () => {
+  it('provides a 2730x1152 albedo target aligned to the map projection', () => {
     const colorGrid = createAlbedoGrid();
     const heightGrid = createGeoBounds(turkeyGeo);
     expect(colorGrid.width).toBe(ALBEDO_TEXTURE_WIDTH);
-    expect(colorGrid.width).toBe(4096);
-    expect(colorGrid.height).toBe(1728);
+    expect(colorGrid.width).toBe(2730);
+    expect(colorGrid.height).toBe(1152);
     expect(colorGrid.plane.width).toBeCloseTo(heightGrid.plane.width, 6);
     expect(colorGrid.plane.height).toBeCloseTo(heightGrid.plane.height, 6);
     expect(colorGrid.plane.centerX).toBeCloseTo(heightGrid.plane.centerX, 6);
@@ -53,6 +53,12 @@ describe('terrain heightmap alignment', () => {
 });
 
 describe('height sampling and fallback', () => {
+  it('box-filters decoded 16-bit samples into the 1024-wide terrain texture', () => {
+    const samples = Uint16Array.from([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]);
+    expect(HEIGHT_TEXTURE_WIDTH).toBe(1024);
+    expect([...downsampleHeightSamples(samples, 4, 4, 2, 2)]).toEqual([5, 9, 21, 25]);
+  });
+
   it('bilinearly samples raster values and forces masked sea to zero', () => {
     expect(sampleBilinear(new Uint8Array([0, 64, 128, 255]), 2, 2, 0.5, 0.5)).toBeCloseTo(111.75);
     expect([...normalizeElevations(new Float32Array([0, 50, 100]), new Uint8Array([0, 255, 255]))]).toEqual([0, 0, 65535]);
@@ -169,15 +175,17 @@ describe('heightmap asset build', () => {
       expect(heightBytes[25]).toBe(0);
       expect(height16Bytes[24]).toBe(16);
       expect(height16Bytes[25]).toBe(0);
-      expect([heightmap.width, heightmap.height]).toEqual([result.grid.width, result.grid.height]);
+      expect([heightmap.width, heightmap.height]).toEqual([1024, 432]);
+      expect([result.heightGrid.width, result.heightGrid.height]).toEqual([1024, 432]);
       expect([color.width, color.height]).toEqual([256, 108]);
-      expect([silhouette.width, silhouette.height]).toEqual([heightmap.width, heightmap.height]);
+      expect(result.colorReport.turquoiseArtifactRatio).toBeLessThan(0.003);
+      expect([silhouette.width, silhouette.height]).toEqual([result.grid.width, result.grid.height]);
       expect([highPrecisionHeightmap.width, highPrecisionHeightmap.height]).toEqual([heightmap.width, heightmap.height]);
       expect([packedHeightmap.width, packedHeightmap.height]).toEqual([heightmap.width, heightmap.height]);
       expect(packedHeightmap.data).toHaveLength(packedHeightmap.width * packedHeightmap.height * 4);
       expect(createPackedHeightRgba(new Uint16Array([0, 0x1234, 65535]))).toEqual(new Uint8Array([0, 0, 0, 255, 0x12, 0x34, 0, 255, 255, 255, 0, 255]));
-      expect([biomes.width, biomes.height]).toEqual([heightmap.width, heightmap.height]);
-      expect([regionLayer.width, regionLayer.height]).toEqual([heightmap.width, heightmap.height]);
+      expect([biomes.width, biomes.height]).toEqual([result.grid.width, result.grid.height]);
+      expect([regionLayer.width, regionLayer.height]).toEqual([result.grid.width, result.grid.height]);
       expect(biomes.data).toHaveLength(biomes.width * biomes.height * 4);
       expect(regionLayer.data).toHaveLength(regionLayer.width * regionLayer.height * 4);
       const [cityX, cityY] = result.grid.geoToPixel(39.933, 32.86);
