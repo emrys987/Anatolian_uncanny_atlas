@@ -2,7 +2,6 @@ import { MapControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useReducedMotion } from 'framer-motion';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import type { MapControls as MapControlsImpl } from 'three-stdlib';
 import type { FolklorRecord, RegionId } from '../types/folklore';
@@ -523,12 +522,12 @@ interface MapOverlayAnchor {
   content: ReactNode;
 }
 
-function PinLayer({ anchors, overlayTarget }: {
+function PinLayer({ anchors, overlayTarget, anchorElements }: {
   anchors: readonly MapOverlayAnchor[];
   overlayTarget: { current: HTMLDivElement };
+  anchorElements: ReadonlyMap<string, HTMLDivElement>;
 }) {
   const { camera } = useThree();
-  const anchorRefs = useRef<(HTMLDivElement | null)[]>([]);
   const projected = useMemo(() => new THREE.Vector3(), []);
   const screenPoint = useMemo(() => ({ x: 0, y: 0, visible: false }), []);
   const cameraCache = useRef({
@@ -556,8 +555,9 @@ function PinLayer({ anchors, overlayTarget }: {
 
     for (let index = 0; index < anchors.length; index += 1) {
       const anchor = anchors[index];
-      const marker = anchorRefs.current[index];
-      if (!anchor || !marker) continue;
+      if (!anchor) continue;
+      const marker = anchorElements.get(anchor.key);
+      if (!marker) continue;
       projected.set(anchor.position[0], anchor.position[1], anchor.position[2]).project(camera);
       getAnchorScreenPoint(projected.x, projected.y, projected.z, width, height, screenPoint);
       marker.style.transform = `translate3d(${screenPoint.x}px,${screenPoint.y}px,0) translate(-50%,-50%)`;
@@ -566,22 +566,10 @@ function PinLayer({ anchors, overlayTarget }: {
     }
   });
 
-  return <>{anchors.map((anchor, index) => createPortal(
-    <div
-      ref={(element) => { anchorRefs.current[index] = element; }}
-      className="terrain-map-anchor"
-      style={{ transform: 'translate3d(-10000px,-10000px,0)', visibility: 'hidden' }}
-      key={anchor.key}
-      data-terrain-anchor={anchor.key}
-    >
-      {anchor.content}
-    </div>,
-    overlayTarget.current,
-    anchor.key,
-  ))}</>;
+  return null;
 }
 
-function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabled, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget, debugEnabled, debugElement }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement }; debugEnabled: boolean; debugElement: { current: HTMLPreElement | null } }) {
+function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabled, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget, anchorElements, onAnchorsChange, debugEnabled, debugElement }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement }; anchorElements: ReadonlyMap<string, HTMLDivElement>; onAnchorsChange: (anchors: readonly MapOverlayAnchor[]) => void; debugEnabled: boolean; debugElement: { current: HTMLPreElement | null } }) {
   const { camera, gl, scene, invalidate, setDpr } = useThree();
   const controlsRef = useRef<MapControlsImpl>(null);
   const [heightSampler, setHeightSampler] = useState<TerrainHeightSampler | null>(null);
@@ -656,6 +644,9 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabl
       content: <RecordPin pin={pin} staggerIndex={index} animateIn selectedRecordId={selectedRecordId} matchingRecordIds={matchingRecordIds} motifSelected={motifFilter !== null} onSelectPin={onSelectPin} />,
     }));
   }, [activeRegion, heightAtGeo, introReveal, matchingRecordIds, motifFilter, onSelectPin, onSelectRegion, pins, selectedRecordId]);
+  useEffect(() => {
+    onAnchorsChange(anchors);
+  }, [anchors, onAnchorsChange]);
   const fanoutGeometry = useMemo(() => {
     const fanoutPins = pins.filter((pin) => Math.hypot(pin.position[0] - pin.origin[0], pin.position[1] - pin.origin[1]) > 0.01);
     if (fanoutPins.length === 0) return null;
@@ -785,7 +776,7 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabl
       {ambient.particles && <points geometry={particles} material={particleMaterial} frustumCulled={false} />}
       {leyLineGeometry && <lineSegments geometry={leyLineGeometry}><lineBasicMaterial color="#d0b372" transparent opacity={0.54} /></lineSegments>}
       {fanoutGeometry && <lineSegments geometry={fanoutGeometry}><lineBasicMaterial color="#c8b27a" transparent opacity={0.68} /></lineSegments>}
-      <PinLayer anchors={anchors} overlayTarget={overlayTarget} />
+      <PinLayer anchors={anchors} overlayTarget={overlayTarget} anchorElements={anchorElements} />
 
       <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} terrainLighting={terrainLighting} controlsRef={controlsRef} />
     </>
@@ -840,14 +831,31 @@ export class WebGLErrorBoundary extends Component<{ children: ReactNode; fallbac
 export function AtlasMap(props: AtlasMapProps) {
   const reducedMotion = useReducedMotion() ?? false;
   const overlayTarget = useRef<HTMLDivElement>(null!);
+  const [anchors, setAnchors] = useState<readonly MapOverlayAnchor[]>([]);
+  const anchorElements = useRef(new Map<string, HTMLDivElement>());
   const debugElement = useRef<HTMLPreElement | null>(null);
   const debugEnabled = typeof window !== 'undefined' && isTerrainDebugEnabled(window.location.search);
+  const onAnchorsChange = useCallback((nextAnchors: readonly MapOverlayAnchor[]) => setAnchors(nextAnchors), []);
+  const registerAnchor = useCallback((key: string, element: HTMLDivElement | null) => {
+    if (element) anchorElements.current.set(key, element);
+    else anchorElements.current.delete(key);
+  }, []);
   return (
     <WebGLErrorBoundary fallback={<AtlasMapFallback {...props} />}>
       <>
-        <div ref={overlayTarget} className="map-html-target" />
+        <div ref={overlayTarget} className="map-html-target">
+          {anchors.map((anchor) => <div
+            ref={(element) => registerAnchor(anchor.key, element)}
+            className="terrain-map-anchor"
+            style={{ transform: 'translate3d(-10000px,-10000px,0)', visibility: 'hidden' }}
+            key={anchor.key}
+            data-terrain-anchor={anchor.key}
+          >
+            {anchor.content}
+          </div>)}
+        </div>
         <Canvas className="atlas-canvas" fallback={<AtlasMapFallback {...props} />} frameloop="demand" dpr={[1, TERRAIN_MAX_DPR]} camera={{ position: [0, 0, 21], fov: 34, near: 0.1, far: 100 }} gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}>
-          <ReliefMap {...props} reducedMotion={reducedMotion} overlayTarget={overlayTarget} debugEnabled={debugEnabled} debugElement={debugElement} />
+          <ReliefMap {...props} reducedMotion={reducedMotion} overlayTarget={overlayTarget} anchorElements={anchorElements.current} onAnchorsChange={onAnchorsChange} debugEnabled={debugEnabled} debugElement={debugElement} />
         </Canvas>
         {debugEnabled && <pre ref={debugElement} className="terrain-debug" aria-live="off">Arazi ölçümleri hazırlanıyor…</pre>}
       </>

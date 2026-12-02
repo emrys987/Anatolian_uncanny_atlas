@@ -78,7 +78,7 @@
   - `npx tsc --noEmit`: geçti.
   - `npm test`: 43 dosya, 155 test geçti.
   - `npm run build`: geçti; AtlasMap 454,28 kB, Three.js vendor 752,41 kB. Three.js vendor 500 kB uyarısını aşıyor.
-  - Görsel kontrol denemesinde Codex gömülü tarayıcısı WebGL'i başlatamadı ve uygulamanın yedek ekranına geçti. Bu ortamda canlı çizim, p95 performansı ve ekran görüntüleri doğrulanamadı.
+  - İlk görsel kontrol yedek ekrana düştü. Sonraki gerçek Chrome/Playwright teşhisinde WebGL bağlamının oluştuğu, fakat R3F ağacındaki `createPortal` nedeniyle `<span>` öğesinin Three nesnesi olarak kurulmaya çalışıldığı ve `WebGLErrorBoundary`'nin fallback'e geçtiği doğrulandı. Eski “WebGL başlatılamadı” açıklaması hatalıydı.
 - Faz 7 — kartografik renk cilası ve teslim raporu.
   - Albedo build adımı 24 px düşük geçiren luminance dengelemesini ve %25 doygunluk azaltımını koruyor; yeşil, sienna ve kayrak tonlarına %12 hafif palet yaklaştırması eklendi. `public/terrain/turkey-color.png` 4096×1728 olarak yeniden üretildi.
   - Arazi/aktif bölge sınırlarında antik altın rengi `#c9b383` değerine yaklaştırıldı. Genel arazi sisi gücü 0,38'den 0,14'e indirildi ve sis rengi adaçayı tonuna çekildi; bölge dışı katmanlı sınır sisi korundu.
@@ -86,12 +86,54 @@
   - `npx tsc --noEmit`: geçti.
   - `npm test`: 43 dosya, 155 test geçti.
   - `npm run build`: geçti. AtlasMap 454,28 kB; Three.js vendor 752,41 kB ve 500 kB uyarısını aşıyor.
-  - Canlı WebGL tarayıcıda başlatılamadığı için overview/geçiş/bölge/yakın zoom ekran görüntüleri `docs/3d-relief/sonra-*.png` olarak üretilemedi. Görsel kabul maddeleri insan doğrulaması bekliyor; bu ortamda tamamlandı olarak işaretlenmiyor.
+  - Önceki “canlı WebGL başlatılamadı” teşhisi yanlıştı; gerçek neden R3F ağacına kaçan DOM portalı ve GLSL ayrılmış kelimeydi. İlk kare doğrulama aracı ve düzeltme kayıtları bu raporun sonundaki bölüme eklendi.
 
 ### Kabul ölçütü durumu
 
 - Kod/test ile doğrulandı: TypeScript, tüm testler ve üretim build'i; relief ölçek hack'lerinin ve Line2/tessellated overlay'lerin kaldırılması; 10.000 örneklik CPU/shader-model yükseklik paritesi; sabit 198.397 vertex ağ; deniz/sis düzlemlerinin yükseklik ve derinlik kuralları; 4096 px albedo; demand render ve reduced-motion akışı; pin/crest butonlarının aria/fallback akışı.
-- Tarayıcı/insan görsel doğrulaması bekliyor: genel/orta geçiş/bölge/yakın zoom görünüşü, kıyı sürekliliği ve renk/ışık sonucu; gerçek renderer draw-call/p95 FPS gözlemi. `?debug=terrain` bu değerleri canlı WebGL bağlamında gösterecek.
+- Tarayıcı/insan görsel doğrulaması: genel bakış ilk karesi gerçek Chrome'da doğrulandı; bölge geçişi, yakın zoom, kıyı sürekliliği/renk-ışık değerlendirmesi ve canlı draw-call/p95 FPS ölçümü ayrıca incelenecek. `?debug=terrain` performans ölçülerini gösterir.
 - Teknik kalan risk: Three.js vendor chunk 752,41 kB ile Vite'ın 500 kB uyarısını aşıyor. Kaynak albedo 2730×1536; 4096×1728 çıktı yeni resim ayrıntısı üretmiyor.
 
 Görsel olarak doğrulanmayan veya ölçülmeyen kriterler tamamlandı olarak işaretlenmeyecek.
+
+## İlk kare arıza teşhisi ve düzeltmesi
+
+- **Hata A — R3F/DOM renderer çakışması:** `src/components/AtlasMap.tsx` içindeki `PinLayer`, R3F `<Canvas>` alt ağacından `react-dom` `createPortal` çağırıyordu. Chrome konsolu `R3F: Span is not part of the THREE namespace` verdi; error boundary harita yerine yedi bölge düğmesini gösterdi. DOM anchor'ları artık Canvas kardeşi `.map-html-target` içinde normal React DOM olarak çiziliyor. `PinLayer` yalnızca anchor ref haritasını tek `useFrame` içinde projekte ediyor.
+- **Hata B — GLSL ayrılmış tanımlayıcı:** `src/map/TerrainFromTextures.tsx:126` içindeki `float active` shader derlemesini durduruyordu. Değişken ve kullanımları `activeMask` oldu. `tests/shader-source.test.ts`, `src` altındaki TypeScript kaynaklarında GLSL tiplerinden sonra gelen ayrılmış değişken adlarını tarıyor.
+- **Otomatik regresyon testleri:** `tests/overlay-dom.test.ts` portalın kullanılmadığını ve anchor DOM'unun Canvas öncesinde dış katmanda oluşturulduğunu doğrular. İki yeni kaynak testi önce beklenen hatalarla kırmızı, düzeltmelerden sonra yeşil çalıştırıldı.
+- **Görsel doğrulama:** `npm run verify:map`, Playwright Core + sistem Chrome 158.0.8127.107 ile 1440×900 ölçüsünde çalışır, Vite'ı 5199 portunda başlatıp kapatır, başlangıç düğmesine basar ve 8 saniye bekler. `canvas.toDataURL()` gerçek harita görünürken WebGL'in temizlenen drawing buffer'ı nedeniyle %0 ölçtü; bu yüzden 64×64 örnekleme, canvas'ın ekrandaki dikdörtgenini Playwright ekran görüntüsünden keserek yapar. Siyah olmayan piksel eşiği `max(R,G,B) > 32`, başarı sınırı `%15` üzeridir.
+
+```text
+Başlangıç — npm run verify:map
+[FAIL] Yedek görünüm gizli
+[FAIL] Canvas mevcut ve genişliği sıfırdan büyük — width=0
+[FAIL] R3F/Shader derleyici hatası yok
+[PAGE ERROR] R3F: Span is not part of the THREE namespace!
+```
+
+```text
+Hata B izole edildikten sonra — npm run verify:map
+[PASS] Yedek görünüm gizli
+[PASS] Canvas mevcut ve genişliği sıfırdan büyük — width=1440
+[FAIL] Canvas örneklemesinde siyah olmayan piksel oranı > %15 — 0.0%
+[CONSOLE ERROR] THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false
+ERROR: 0:204: 'active' : Illegal use of reserved word
+```
+
+```text
+Son durum — npm run verify:map
+[PASS] Yedek görünüm gizli
+[PASS] Canvas mevcut ve genişliği sıfırdan büyük — width=1440
+[PASS] Canvas örneklemesinde siyah olmayan piksel oranı > %15 — 21.0%
+[PASS] R3F/Shader derleyici hatası yok
+[INFO] Tarayıcı console.error: 1
+[CONSOLE ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) [http://127.0.0.1:5199/favicon.ico]
+[HTTP ERROR] 404 http://127.0.0.1:5199/favicon.ico
+[INFO] pageerror: 0
+Tüm görsel harita doğrulamaları geçti.
+```
+
+- Chrome otomatik favicon isteğinde 404 kaydı oluşturuyor; doğrulama aracı bunu da yazdırıyor. Harita kontrolleri bu hatadan bağımsız olarak geçiyor.
+
+- Son ekran görüntüsü `docs/3d-relief/sonra-01-overview.png` üretildi ve açılarak incelendi; gerçek Anadolu relief haritası ve 7 bölge arması görünür.
+- `npx tsc --noEmit`: kod 0. `npx tsc --noEmit -p tsconfig.app.json`: kod 0. `npm test`: 45 dosya / 158 test geçti. `npm run build`: başarılı; Three.js vendor chunk 752,41 kB ile Vite'ın 500 kB uyarısını aşmaya devam ediyor.

@@ -123,15 +123,15 @@ const terrainFragmentShader = `
     float coastWidth = coastAa * 1.15;
     float coastLine = 1.0 - smoothstep(max(0.0, coastWidth - coastAa), coastWidth + coastAa, coastDistance);
 
-    float active = uActiveRegion > 0.5 ? 1.0 - step(0.5, abs(regionId - uActiveRegion)) : 0.0;
+    float activeMask = uActiveRegion > 0.5 ? 1.0 - step(0.5, abs(regionId - uActiveRegion)) : 0.0;
     float hovered = uHoverRegion > 0.5 ? 1.0 - step(0.5, abs(regionId - uHoverRegion)) : 0.0;
-    float focusedEdge = max(active, hovered) * (1.0 - smoothstep(boundaryWidth + boundaryAa, boundaryWidth * 4.0 + boundaryAa, boundaryDistance));
+    float focusedEdge = max(activeMask, hovered) * (1.0 - smoothstep(boundaryWidth + boundaryAa, boundaryWidth * 4.0 + boundaryAa, boundaryDistance));
     vec3 gold = vec3(0.79, 0.70, 0.51);
     vec3 riverColor = vec3(0.39, 0.52, 0.49);
     vec3 coastColor = vec3(0.79, 0.70, 0.51);
-    albedo = mix(albedo, gold, clamp(active * 0.12 + hovered * 0.09 + focusedEdge * 0.1, 0.0, 0.24));
+    albedo = mix(albedo, gold, clamp(activeMask * 0.12 + hovered * 0.09 + focusedEdge * 0.1, 0.0, 0.24));
     albedo = mix(albedo, riverColor, riverLine * 0.46);
-    albedo = mix(albedo, gold, boundaryLine * mix(0.38, 0.66, max(active, hovered)));
+    albedo = mix(albedo, gold, boundaryLine * mix(0.38, 0.66, max(activeMask, hovered)));
     albedo = mix(albedo, coastColor, coastLine * 0.76);
 
     vec3 normal = normalize(vTerrainNormal);
