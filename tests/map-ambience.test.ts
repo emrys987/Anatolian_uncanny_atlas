@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTerrainSurfaces, MAX_TERRAIN_VERTICES } from '../src/map/buildTurkeyGeometry';
-import { clampBoundaryLineWidth, createAmbientParticleGeometry, createLandBorderFogTexture, createLandBorderSegments, createRegionalFogTexture, getAmbientLayerState, LAND_BORDER_FOG_PROFILE, LAND_BORDER_PATHS } from '../src/map/mapAmbience';
+import { createAmbientParticleGeometry, createLandBorderFogTexture, createLandBorderSegments, createRegionalFogTexture, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, LAND_BORDER_PATHS, REGIONAL_FOG_PROFILE } from '../src/map/mapAmbience';
 import { toWorld } from '../src/map/projection';
 
 describe('map ambience', () => {
@@ -22,27 +21,32 @@ describe('map ambience', () => {
     texture.dispose();
   });
 
-  it('keeps a still gray border fog while disabling moving ambience for reduced motion', () => {
+  it('keeps still border fog while disabling moving ambience for reduced motion', () => {
     const layers = getAmbientLayerState(true);
     expect(layers.fog).toBe(true);
     expect(Object.entries(layers).filter(([layer]) => layer !== 'fog').every(([, enabled]) => enabled === false)).toBe(true);
   });
 
-  it('keeps the boundary stroke clamped over the supported zoom range', () => {
-    for (let distance = 9; distance <= 48; distance += 1) {
-      const width = clampBoundaryLineWidth(distance);
-      expect(width).toBeGreaterThanOrEqual(1);
-      expect(width).toBeLessThanOrEqual(2.5);
-    }
-  });
-
-  it('defines a dense gray-fog band only along Turkey land borders', () => {
+  it('defines three increasingly broad gray-fog bands along Turkey land borders', () => {
     const segments = createLandBorderSegments();
     expect(LAND_BORDER_PATHS).toHaveLength(3);
     expect(segments).toHaveLength(22);
-    expect(LAND_BORDER_FOG_PROFILE.range).toBe(1.65);
-    expect(LAND_BORDER_FOG_PROFILE.strength).toBe(0.68);
+    expect(LAND_BORDER_FOG_PROFILE.coreRange).toBe(0.95);
+    expect(LAND_BORDER_FOG_PROFILE.middleRange).toBe(2.6);
+    expect(LAND_BORDER_FOG_PROFILE.outerRange).toBe(4.8);
+    expect(LAND_BORDER_FOG_PROFILE.coreStrength).toBe(0.95);
+    expect(LAND_BORDER_FOG_PROFILE.middleStrength).toBe(0.72);
+    expect(LAND_BORDER_FOG_PROFILE.outerStrength).toBe(0.5);
+    expect(GLOBAL_TERRAIN_FOG_STRENGTH).toBe(0.14);
+    expect(REGIONAL_FOG_PROFILE.easternStrength).toBe(0.46);
+    expect(REGIONAL_FOG_PROFILE.coastalStrength).toBe(0.48);
+    expect(LAND_BORDER_FOG_LAYER_Z).toBeGreaterThan(-0.7);
     expect(segments.every((segment) => [segment.x, segment.y, segment.z, segment.w].every(Number.isFinite))).toBe(true);
+  });
+
+  it('keeps fog stationary when reduced motion is requested', () => {
+    expect(getFogAnimationTime(8, false)).toBe(8);
+    expect(getFogAnimationTime(8, true)).toBe(0);
   });
 
   it('builds a compact distance mask for the border fog without shading every border segment per pixel', () => {
@@ -56,22 +60,30 @@ describe('map ambience', () => {
 
     expect(image.width).toBe(512);
     expect(image.height).toBe(384);
-    expect(image.data[borderPixelY * image.width + borderPixelX]).toBeGreaterThan(220);
-    expect(image.data[centerPixelY * image.width + centerPixelX]).toBe(0);
+    const borderOffset = (borderPixelY * image.width + borderPixelX) * 4;
+    const centerOffset = (centerPixelY * image.width + centerPixelX) * 4;
+    expect(image.data[borderOffset]).toBeGreaterThan(220);
+    expect(image.data[borderOffset + 1]).toBeGreaterThan(220);
+    expect(image.data[borderOffset + 2]).toBeGreaterThan(220);
+    expect(image.data[centerOffset]).toBe(0);
+    expect(image.data[centerOffset + 1]).toBe(0);
+    expect(image.data[centerOffset + 2]).toBeGreaterThan(0);
+    expect(image.data[centerOffset + 2]).toBeLessThan(image.data[borderOffset + 2]!);
     texture.dispose();
   });
 
   it('caps biome particles at 32 and only places them on mapped land', () => {
     const geometry = createAmbientParticleGeometry();
-    expect(geometry.getAttribute('position').count).toBeLessThanOrEqual(32);
-    expect(geometry.getAttribute('position').count).toBeGreaterThan(0);
+    const positions = geometry.getAttribute('position');
+    const terrainHeights = geometry.getAttribute('aTerrainHeight');
+    const surfaceOffsets = geometry.getAttribute('aSurfaceOffset');
+    expect(positions.count).toBeLessThanOrEqual(32);
+    expect(positions.count).toBeGreaterThan(0);
+    expect(terrainHeights.count).toBe(positions.count);
+    expect(surfaceOffsets.count).toBe(positions.count);
+    for (let index = 0; index < positions.count; index += 1) {
+      expect(positions.getZ(index)).toBeCloseTo(terrainHeights.getX(index) + surfaceOffsets.getX(index));
+    }
     geometry.dispose();
-  });
-
-  it('keeps the tessellated terrain below the vertex budget', () => {
-    const surfaces = createTerrainSurfaces();
-    const count = surfaces.reduce((total, geometry) => total + geometry.getAttribute('position').count, 0);
-    expect(count).toBeLessThanOrEqual(MAX_TERRAIN_VERTICES);
-    surfaces.forEach((geometry) => geometry.dispose());
   });
 });

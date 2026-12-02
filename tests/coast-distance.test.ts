@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createChamferDistanceField, createCoastTextureData } from '../src/map/coast-distance';
+import * as THREE from 'three';
+import { createChamferDistanceField, createCoastDistanceTexture, createCoastTextureData, createSignedCoastDistanceField } from '../src/map/coast-distance';
 
 describe('createChamferDistanceField', () => {
   it('uses the 3/4 chamfer weights around land pixels', () => {
@@ -23,16 +24,38 @@ describe('createChamferDistanceField', () => {
     expect(Math.max(...distances)).toBe(4);
   });
 
-  it('packs normalized coast distance and land coverage into RG texture channels', () => {
+  it('signs coast distance so land is positive and sea is negative', () => {
+    const land = new Uint8Array(9);
+    land[4] = 255;
+
+    const distances = createSignedCoastDistanceField(land, 3, 3);
+
+    expect(distances[4]).toBeGreaterThan(0);
+    expect(distances[1]).toBeLessThan(0);
+    expect(distances[1]).toBeCloseTo(-distances[4]);
+  });
+
+  it('packs normalized fog distance, land coverage and signed coast distance into RGBA channels', () => {
     const land = new Uint8Array(9);
     land[4] = 1;
 
     const textureData = createCoastTextureData(land, 3, 3);
 
-    expect(textureData).toHaveLength(18);
-    expect(textureData[4 * 2]).toBe(0);
-    expect(textureData[4 * 2 + 1]).toBe(255);
-    expect(textureData[0 * 2 + 1]).toBe(0);
-    expect(textureData[0 * 2]).toBe(255);
+    expect(textureData).toHaveLength(36);
+    expect(textureData[4 * 4]).toBe(0);
+    expect(textureData[4 * 4 + 1]).toBe(255);
+    expect(textureData[0 * 4 + 1]).toBe(0);
+    expect(textureData[0 * 4]).toBe(255);
+    expect(textureData[4 * 4 + 2]).toBeGreaterThan(128);
+    expect(textureData[0 * 4 + 2]).toBeLessThan(128);
+  });
+
+  it('orients the signed-distance texture like the north-up terrain textures', () => {
+    const texture = createCoastDistanceTexture(new Uint8Array(4 * 4 * 4), 4, 4);
+
+    expect(texture.flipY).toBe(true);
+    expect(texture.format).toBe(THREE.RGBAFormat);
+    expect(texture.generateMipmaps).toBe(false);
+    texture.dispose();
   });
 });

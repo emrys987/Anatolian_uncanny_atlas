@@ -33,7 +33,7 @@ function gaussian(latitude, longitude, centerLat, centerLng, radiusLat, radiusLn
   return Math.exp(-(((latitude - centerLat) / radiusLat) ** 2 + ((longitude - centerLng) / radiusLng) ** 2));
 }
 
-/** Convert elevations to an 8-bit displacement field, with sea/masked pixels at zero. */
+/** Convert elevations to a normalized 16-bit displacement field, with masked sea at zero. */
 export function normalizeElevations(elevations, landMask) {
   if (elevations.length !== landMask.length) throw new Error('Elevation and land mask dimensions differ.');
   let minimum = Number.POSITIVE_INFINITY;
@@ -46,13 +46,26 @@ export function normalizeElevations(elevations, landMask) {
     maximum = Math.max(maximum, elevation);
   }
   const range = maximum - minimum;
-  const normalized = new Uint8Array(elevations.length);
+  const normalized = new Uint16Array(elevations.length);
   for (let index = 0; index < elevations.length; index += 1) {
     if (landMask[index] === 0) continue;
     const elevation = elevations[index];
     normalized[index] = Number.isFinite(elevation) && range > 0
-      ? Math.round(((elevation - minimum) / range) * 255)
+      ? Math.round(((elevation - minimum) / range) * 65535)
       : 0;
+  }
+  return normalized;
+}
+
+/** Keep real elevations on a shared sea-level-to-5,200m scale across every source tile. */
+export function normalizeSrtmElevations(elevations, landMask) {
+  if (elevations.length !== landMask.length) throw new Error('Elevation and land mask dimensions differ.');
+  const normalized = new Uint16Array(elevations.length);
+  for (let index = 0; index < elevations.length; index += 1) {
+    if (landMask[index] === 0) continue;
+    const elevation = elevations[index];
+    if (!Number.isFinite(elevation)) continue;
+    normalized[index] = Math.round(Math.max(0, Math.min(5200, elevation)) / 5200 * 65535);
   }
   return normalized;
 }
@@ -83,10 +96,9 @@ export function createFallbackElevations(width, height, pixelToGeo, landMask) {
       if (landMask[index] === 0) continue;
       const [latitude, longitude] = pixelToGeo(x + 0.5, y + 0.5);
       const broadHighland = gaussian(latitude, longitude, 39.2, 41.8, 1.7, 2.4) * 0.17;
-      const ararat = gaussian(latitude, longitude, 39.7, 43.0, 0.38, 0.46) * 0.78;
       const tuzBasin = gaussian(latitude, longitude, 38.8, 33.2, 0.7, 0.9) * 0.19;
       const texture = fbm((longitude - 35) * 0.72, (latitude - 39) * 0.72) * 0.12;
-      elevations[index] = Math.max(0, 0.25 + broadHighland + ararat - tuzBasin + texture);
+      elevations[index] = Math.max(0, 0.25 + broadHighland - tuzBasin + texture);
     }
   }
   return normalizeElevations(elevations, landMask);

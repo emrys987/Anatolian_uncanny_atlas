@@ -80,13 +80,13 @@ describe('entity map pins', () => {
     }
   });
 
-  it('shows only the retained stories and builds 40 pins from their 41 records', () => {
+  it('builds all selected main-branch records into 40 pins without losing a record', () => {
     const activePins = buildMapPins(activeFolkloreData);
-    const activeRecordIds = new Set(activeFolkloreData.map((record) => record.id));
+    const pinRecordIds = activePins.flatMap((pin) => pin.records.map((record) => record.id));
 
     expect(activeFolkloreData).toHaveLength(41);
     expect(activePins).toHaveLength(40);
-    expect(new Set(activePins.flatMap((pin) => pin.records.map((record) => record.id)))).toEqual(activeRecordIds);
+    expect(new Set(pinRecordIds)).toEqual(new Set(activeFolkloreData.map((record) => record.id)));
     expect(activePins.find((pin) => pin.id === 'bocuk-camlica')?.records).toHaveLength(2);
     expect(activePins.some((pin) => pin.records.some((record) => record.id === 'ege-marsik'))).toBe(false);
   });

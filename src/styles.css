@@ -199,6 +199,8 @@ button:disabled { cursor: default; }
 .map-canvas-wrap::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse, transparent 52%, rgba(0,0,0,.42) 100%); }
 .atlas-canvas { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; }
 .map-html-target { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.terrain-map-anchor { position: absolute; left: 0; top: 0; width: max-content; pointer-events: auto; will-change: transform; }
+.terrain-debug { position: absolute; right: 14px; bottom: 14px; z-index: 8; max-width: min(92vw, 520px); margin: 0; padding: 10px 12px; border: 1px solid rgba(201,180,131,.35); color: #d8cba9; background: rgba(4,12,14,.84); font: 10px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; pointer-events: none; }
 .map-loading { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(217,190,131,.76); font: 500 11px/1.4 'Cinzel', serif; letter-spacing: .18em; text-transform: uppercase; background: radial-gradient(ellipse at center, rgba(13,30,32,.62), rgba(4,11,14,.32) 65%, transparent 100%); }
 .sound-toggle.compact { min-width: 0; height: 38px; margin: 0; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; color: #d5c79e; border: 1px solid rgba(200,170,110,.28); background: rgba(7,17,20,.7); cursor: pointer; }
 .sound-toggle.compact span { font-size: 11px; }

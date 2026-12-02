@@ -31,7 +31,7 @@ vi.mock('../src/components/AtlasMap', () => ({
 
     return createElement(
       'div',
-      { 'data-testid': 'main-atlas', 'data-active-region': activeRegion ?? '', 'data-selected-record-id': selectedRecordId ?? '' },
+      { 'data-testid': 'main-atlas', 'data-active-region': activeRegion ?? '', 'data-selected-record-id': selectedRecordId ?? '', 'data-record-count': String(records.length), 'data-map-pin-count': String(buildMapPins(records).length) },
       ...regionIds.map((region) => createElement('button', {
         className: 'map-crest',
         key: region,
@@ -88,6 +88,14 @@ async function renderApp() {
 }
 
 describe('main map story flow', () => {
+  it('uses the original branch selected records and restores all 40 of their map pins', async () => {
+    await renderApp();
+
+    const atlas = host.querySelector<HTMLElement>('[data-testid="main-atlas"]');
+    expect(atlas?.getAttribute('data-record-count')).toBe('41');
+    expect(atlas?.getAttribute('data-map-pin-count')).toBe('40');
+  });
+
   it('focuses a region from its land surface without opening a story', async () => {
     await renderApp();
 

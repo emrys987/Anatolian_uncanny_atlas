@@ -11,6 +11,110 @@ const edgeMarginRatio = 0.005;
 const seaColor = [6, 14, 18];
 const landFallbackColor = [72, 77, 62];
 
+function isCyanLandArtifact(data, offset) {
+  const red = data[offset] ?? 0;
+  return (data[offset + 1] ?? 0) > red + 22 && (data[offset + 2] ?? 0) > red + 18;
+}
+
+function median(values) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[middle] ?? 0;
+  return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
+
+function despillCyanLandPass(source, width, height, landMask) {
+  const output = Buffer.from(source);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const pixel = y * width + x;
+      const offset = pixel * 4;
+      if ((landMask[pixel] ?? 0) < 128 || !isCyanLandArtifact(source, offset)) continue;
+      const samples = [[], [], []];
+      for (let neighborY = Math.max(0, y - 1); neighborY <= Math.min(height - 1, y + 1); neighborY += 1) {
+        for (let neighborX = Math.max(0, x - 1); neighborX <= Math.min(width - 1, x + 1); neighborX += 1) {
+          if (neighborX === x && neighborY === y) continue;
+          const neighbor = neighborY * width + neighborX;
+          const neighborOffset = neighbor * 4;
+          if ((landMask[neighbor] ?? 0) < 128 || isCyanLandArtifact(source, neighborOffset)) continue;
+          for (let channel = 0; channel < 3; channel += 1) samples[channel]?.push(source[neighborOffset + channel] ?? 0);
+        }
+      }
+      if ((samples[0]?.length ?? 0) === 0) continue;
+      for (let channel = 0; channel < 3; channel += 1) output[offset + channel] = Math.round(median(samples[channel] ?? []));
+    }
+  }
+  return output;
+}
+
+export function despillCyanLandPixels(rgba, width, height, landMask) {
+  const pixelCount = width * height;
+  if (rgba.length !== pixelCount * 4 || landMask.length !== pixelCount) throw new Error('Albedo color and land mask dimensions differ.');
+  return despillCyanLandPass(despillCyanLandPass(rgba, width, height, landMask), width, height, landMask);
+}
+
+export function measureTurquoiseArtifactRatio(rgba, width, height, landMask) {
+  const pixelCount = width * height;
+  if (rgba.length !== pixelCount * 4 || landMask.length !== pixelCount) throw new Error('Albedo color and land mask dimensions differ.');
+  let landPixels = 0;
+  let artifacts = 0;
+  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
+    if ((landMask[pixel] ?? 0) < 128) continue;
+    landPixels += 1;
+    if (isCyanLandArtifact(rgba, pixel * 4)) artifacts += 1;
+  }
+  return artifacts / Math.max(1, landPixels);
+}
+
+export function featherLandMask(landMask, width, height, radius = 2) {
+  const pixelCount = width * height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
+    || landMask.length !== pixelCount || !Number.isInteger(radius) || radius < 1 || radius > 8) {
+    throw new Error('Land mask dimensions must be valid and feather radius must be an integer from 1 to 8.');
+  }
+  const horizontal = new Float32Array(pixelCount);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const left = Math.max(0, x - radius);
+      const right = Math.min(width - 1, x + radius);
+      let sum = 0;
+      for (let sampleX = left; sampleX <= right; sampleX += 1) sum += landMask[y * width + sampleX] ?? 0;
+      horizontal[y * width + x] = sum / Math.max(1, right - left + 1);
+    }
+  }
+  const feathered = new Uint8Array(pixelCount);
+  for (let y = 0; y < height; y += 1) {
+    const top = Math.max(0, y - radius);
+    const bottom = Math.min(height - 1, y + radius);
+    for (let x = 0; x < width; x += 1) {
+      let sum = 0;
+      for (let sampleY = top; sampleY <= bottom; sampleY += 1) sum += horizontal[sampleY * width + x] ?? 0;
+      feathered[y * width + x] = Math.round(sum / Math.max(1, bottom - top + 1));
+    }
+  }
+  return feathered;
+}
+
+function blendAlbedoToSea(rgba, featheredMask) {
+  const output = Buffer.from(rgba);
+  for (let pixel = 0; pixel < featheredMask.length; pixel += 1) {
+    const coverage = (featheredMask[pixel] ?? 0) / 255;
+    if (coverage >= 1) continue;
+    const offset = pixel * 4;
+    for (let channel = 0; channel < 3; channel += 1) {
+      output[offset + channel] = Math.round((seaColor[channel] ?? 0) * (1 - coverage) + (rgba[offset + channel] ?? 0) * coverage);
+    }
+  }
+  return output;
+}
+
+export function processAlignedAlbedo(rgba, width, height, landMask) {
+  const despilled = despillCyanLandPixels(rgba, width, height, landMask);
+  const featheredMask = featherLandMask(landMask, width, height, 2);
+  const feathered = blendAlbedoToSea(despilled, featheredMask);
+  return despillCyanLandPixels(feathered, width, height, landMask);
+}
+
 export function isPaintedLandColor(red, green, blue) {
   const maximum = Math.max(red, green, blue);
   const minimum = Math.min(red, green, blue);
@@ -195,9 +299,11 @@ export async function alignColorMap({ root = defaultRoot, sourcePath = resolve(r
   const manualBounds = sourceBounds ?? await loadCalibration(root);
   const registeredSourceBounds = validateBounds(manualBounds ?? detectedBounds, sourceImage.width, sourceImage.height, 'Source bounds');
   const targetBounds = findMaskBounds(landMask, grid.width, grid.height);
-  const data = alignColorPixels(sourceImage.data, sourceImage.width, sourceImage.height, grid.width, grid.height, registeredSourceBounds, targetBounds);
+  const registered = alignColorPixels(sourceImage.data, sourceImage.width, sourceImage.height, grid.width, grid.height, registeredSourceBounds, targetBounds);
+  const data = processAlignedAlbedo(registered, grid.width, grid.height, landMask);
+  const turquoiseArtifactRatio = measureTurquoiseArtifactRatio(data, grid.width, grid.height, landMask);
   await writeFile(outputPath, PNG.sync.write({ width: grid.width, height: grid.height, data }, { colorType: 2, inputColorType: 6, bitDepth: 8, deflateLevel: 9 }));
-  return { width: grid.width, height: grid.height, sourceBounds: registeredSourceBounds, targetBounds };
+  return { width: grid.width, height: grid.height, sourceBounds: registeredSourceBounds, targetBounds, turquoiseArtifactRatio };
 }
 
 async function main() {

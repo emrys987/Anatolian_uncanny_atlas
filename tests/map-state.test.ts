@@ -71,6 +71,22 @@ describe('map state', () => {
     expect(loadPersistedProgress(storage)).toEqual({ discoveredIds: [], favoriteIds: [], audioEnabled: false });
   });
 
+  it('drops saved records that are no longer in the original branch selected set', () => {
+    const storage = memoryStorage();
+    storage.setItem('anatolian-tales.progress.v1', JSON.stringify({
+      version: 1,
+      discoveredIds: ['marmara-trakya-bocuk', 'ege-marsik'],
+      favoriteIds: ['marmara-trakya-bocuk', 'ege-marsik'],
+      audioEnabled: false,
+    }));
+
+    expect(loadPersistedProgress(storage)).toEqual({
+      discoveredIds: ['marmara-trakya-bocuk'],
+      favoriteIds: ['marmara-trakya-bocuk'],
+      audioEnabled: false,
+    });
+  });
+
   it('combines narrative, confidence, and motif filters', () => {
     const record = folkloreData.find((item) => item.name.includes('Enkebit'));
     expect(record).toBeDefined();
