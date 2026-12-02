@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from 'react';
-import { folkloreData } from '../data/folkloreData';
+import { activeFolkloreData } from '../data/activeFolkloreData';
 import type {
   ConfidenceFilter,
   FolklorRecord,
@@ -53,7 +53,7 @@ interface MapContextValue {
 }
 
 const MapContext = createContext<MapContextValue | null>(null);
-const knownRecordIds = new Set(folkloreData.map((record) => record.id));
+const knownRecordIds = new Set(activeFolkloreData.map((record) => record.id));
 
 function browserStorage(): Storage | null {
   if (typeof window === 'undefined') return null;

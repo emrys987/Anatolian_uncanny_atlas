@@ -23,6 +23,7 @@ describe('grimoire narrative content', () => {
       expect(content.continuationPages.length, record.id).toBeGreaterThan(0);
       expect(content.continuationPages.length % 2, record.id).toBe(1);
       expect(content.continuationPages.every((page) => page.trim().length > 0), record.id).toBe(true);
+      expect(content.continuationPages.every((page) => page.split(/\s+/u).length <= 40), record.id).toBe(true);
       expect(record.summary, record.id).toBe(sourceSummary);
     }
   });

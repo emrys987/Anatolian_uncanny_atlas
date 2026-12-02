@@ -11,7 +11,7 @@ interface CuratedStoryText {
 }
 
 const OPENING_WORD_LIMIT = 34;
-const STORY_PAGE_WORD_LIMIT = 54;
+const STORY_PAGE_WORD_LIMIT = 40;
 
 const curatedGrimoireContent: Partial<Record<string, CuratedStoryText>> = {
   'marmara-trakya-bocuk': {

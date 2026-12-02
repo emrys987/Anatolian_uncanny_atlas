@@ -69,7 +69,14 @@ describe('active grimoire stage', () => {
     expect(leftPage?.querySelector('[role="img"]')).toBeNull();
     expect(rightPage?.querySelector('.book-page--continuation')).toBeTruthy();
     expect(rightPage?.querySelector('.book-page__continuation-title')).toBeNull();
-    expect(rightPage?.textContent).toContain('beyaz çarşaf');
+    expect(rightPage?.textContent).toContain('Herkes bir lokma yer');
+    expect(host.querySelector('.open-book-turn__leaf')).toBeNull();
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[aria-label="Sonraki sayfa"]')?.click();
+      await new Promise((resolve) => window.setTimeout(resolve, 1250));
+    });
+    expect(host.querySelector('[data-page-slot="left"]')?.textContent).toContain('beyaz çarşaf');
     expect(host.querySelector('.open-book-turn__leaf')).toBeNull();
   });
 

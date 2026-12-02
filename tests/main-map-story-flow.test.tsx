@@ -56,6 +56,7 @@ vi.mock('../src/components/AtlasMap', () => ({
 import App from '../src/App';
 import { MapProvider } from '../src/context/MapReducer';
 import { folkloreData } from '../src/data/folkloreData';
+import { activeFolkloreData } from '../src/data/activeFolkloreData';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -131,8 +132,12 @@ describe('main map story flow', () => {
     const secondStory = folkloreData.find((record) => record.id === 'marmara-trakya-bocuk-karisi-bocuk-cadisi');
     const updatedStage = host.querySelector<HTMLElement>('.grimoire-stage');
     expect(updatedStage?.querySelector('[data-page-slot="left"] .book-page--illustration')).toBeTruthy();
-    expect(updatedStage?.querySelector('[data-page-slot="right"] .book-page--continuation')?.textContent).toContain('beyaz çarşaf');
+    expect(updatedStage?.querySelector('[data-page-slot="right"] .book-page--continuation')?.textContent).toContain('Herkes bir lokma yer');
     expect(updatedStage?.querySelector('[data-page-slot="right"]')?.textContent).not.toContain(secondStory?.name);
+
+    act(() => updatedStage?.querySelector<HTMLButtonElement>('[aria-label="Sonraki sayfa"]')?.click());
+    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 1200)));
+    expect(host.querySelector('.grimoire-stage')?.textContent).toContain('beyaz çarşaf');
 
     act(() => updatedStage?.querySelector<HTMLButtonElement>('[data-record-control="next"]')?.click());
     expect(host.querySelector('.book-page--opening h2')?.textContent).toBe(secondStory?.name);
@@ -156,8 +161,8 @@ describe('main map story flow', () => {
 
   it('opens regional variant records independently without a comparison page', async () => {
     await renderApp();
-    const firstVariant = folkloreData.find((record) => record.variantOf === 'alkarisi-regional');
-    const linkedVariant = folkloreData.find((record) => record.variantOf === firstVariant?.variantOf && record.id !== firstVariant.id);
+    const firstVariant = activeFolkloreData.find((record) => record.variantOf === 'alkarisi-regional');
+    const linkedVariant = activeFolkloreData.find((record) => record.variantOf === firstVariant?.variantOf && record.id !== firstVariant.id);
     if (!firstVariant || !linkedVariant) throw new Error('Expected linked alkarısı records.');
 
     act(() => host.querySelector<HTMLButtonElement>(`[data-region-id="${firstVariant.region}"]`)?.click());

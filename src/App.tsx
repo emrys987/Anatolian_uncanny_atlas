@@ -7,7 +7,7 @@ import { ElementGroupChooser } from './grimoire/components/ElementGroupChooser';
 import { GrimoireStage } from './grimoire/components/GrimoireStage';
 import { TitleScreen } from './components/intro/TitleScreen';
 import { useMap } from './context/MapReducer';
-import { folkloreData } from './data/folkloreData';
+import { activeFolkloreData } from './data/activeFolkloreData';
 import { buildElementGroupIndex, buildElementGroups, resolveElementGroupsForRecords, type ElementGroup } from './grimoire/elementGroups';
 import { useIntroState } from './hooks/useIntroState';
 import type { FolklorRecord, RegionId } from './types/folklore';
@@ -29,7 +29,7 @@ export default function App() {
   const revealMap = useCallback(() => { setMapReady(true); }, []);
   const onMapAssetsReady = useCallback(() => setMapAssetsReady(true), []);
   const onMapUnavailable = useCallback(() => { setMapUnavailable(true); setMapAssetsReady(true); }, []);
-  const groupIndex = useMemo(() => buildElementGroupIndex(buildElementGroups(folkloreData)), []);
+  const groupIndex = useMemo(() => buildElementGroupIndex(buildElementGroups(activeFolkloreData)), []);
   const audio = useProceduralAmbience();
   useEffect(() => { audio.setRegion(state.activeRegion); }, [audio.setRegion, state.activeRegion]);
   useEffect(() => {
@@ -120,7 +120,7 @@ export default function App() {
           <div className={`map-canvas-wrap ${mapReady && intro.visible ? 'is-revealing' : ''}`}>
             <Suspense fallback={<div className="map-loading" role="status">Harita hazırlanıyor…</div>}>
               <AtlasMap
-                records={folkloreData}
+                records={activeFolkloreData}
                 activeRegion={state.activeRegion}
                 selectedRecordId={state.selectedRecordId}
                 motifFilter={state.motifFilter}
