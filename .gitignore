@@ -7,3 +7,4 @@ dist
 .venv/
 art_pipeline/
 .env
+assets/dem/.cache/
