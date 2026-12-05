@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import { useEffect, useState } from 'react';
 import type { FolklorRecord } from '../types/folklore';
 
 interface LivingArtworkProps {
@@ -17,8 +16,6 @@ function stableHash(value: string): number {
 }
 
 export function LivingArtwork({ record, className = '' }: LivingArtworkProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  useEffect(() => setImageFailed(false), [record.id]);
   const seed = stableHash(`${record.region}:${record.name}:${record.motifs.join('|')}`);
   const hills = Array.from({ length: 7 }, (_, index) => {
     const y = 145 + ((seed >>> (index * 3)) % 34);
@@ -36,9 +33,6 @@ export function LivingArtwork({ record, className = '' }: LivingArtworkProps) {
 
   return (
     <div className={`living-art ${className}`} style={style}>
-      {!imageFailed ? (
-        <img className="living-art-image" src={`/art/${record.id}.webp`} alt={record.name} loading="lazy" decoding="async" onError={() => setImageFailed(true)} />
-      ) : (
       <svg viewBox="0 0 500 250" preserveAspectRatio="xMidYMid slice" role="img" aria-label={`${record.region.replaceAll('-', ' ')} bölgesi ve motiflerinden türetilmiş soyut çizim`}>
         <defs>
           <radialGradient id={`aura-${record.id}`} cx="50%" cy="43%" r="56%">
@@ -70,7 +64,6 @@ export function LivingArtwork({ record, className = '' }: LivingArtworkProps) {
         </g>
         <path d="M240 143 Q252 133 267 143" stroke="#d8bd80" strokeWidth="1" fill="none" opacity=".8" />
       </svg>
-      )}
     </div>
   );
 }
