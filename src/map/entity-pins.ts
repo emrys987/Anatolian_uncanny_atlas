@@ -41,10 +41,44 @@ const pinDisplayNames: ReadonlyMap<string, string> = new Map([
   ['guneydogu-anadolu-olen-cocuklarin-serce-olarak-donusu', 'Dönen Serçeler'],
 ]);
 
+// Add a pin ID here when it is ready to be opened on the hosted map.
+// Unlisted IDs stay locked, including pins added later.
+const unlockedPinIds: ReadonlySet<string> = new Set([
+  'bocuk-camlica',
+  'marmara-trakya-hortlak',
+  'marmara-trakya-carsamba-karisi',
+  'ege-andik',
+  'ege-sarikli-sultan-uzun-sultan',
+  'ege-cingene-bohcaci',
+  'akdeniz-cukurova-da-igneyle-yakalanan-alkarisi-ve-yedi-yillik-hizmet',
+  'akdeniz-cukurova-alkusu-kusbogmasi-suya-boncuk-atan-kus',
+  'akdeniz-cukurova-kirk-basmasi-erkek-tanigin-kisisel-gece-deneyimi',
+  'ic-anadolu-at-binen-cin',
+  'ic-anadolu-alkarisi-albasti',
+  'ic-anadolu-sahmeran',
+  'karadeniz-rize-cazi-cazikarisi-lohusa-ve-yeni-dogan-cevresindeki-saldirgan-disi-varlik',
+  'karadeniz-artvin-varyanti-cadi-oburun-insan-ve-hayvan-yavrusuna-musallat-olmasi',
+  'karadeniz-congolos-goncolos-karakoncolos-belgelenen-ad-sinirli-karadeniz-ayrintisi',
+  'dogu-anadolu-kara-kura-erzurum-erzincan-da-lohusanin-cigerini-goturen-varlik',
+  'dogu-anadolu-kamos-harput-ta-uyuyanin-uzerine-coken-gece-varligi',
+  'dogu-anadolu-agirlik-karabasan-bingol-de-olaganustu-varlik-ve-uyku-korkusu',
+  'guneydogu-anadolu-atin-yelesini-oren-hacire-adli-disi-cin',
+  'guneydogu-anadolu-ganim-hamile-kadinlara-ve-insanlara-dadanan-disi-varlik',
+  'mir-osman',
+]);
+
+export function isMapPinUnlocked(pinId: string): boolean {
+  return unlockedPinIds.has(pinId);
+}
+
 export interface FanoutOffset {
   x: number;
   y: number;
 }
+
+const SOUTHEAST_REGION_ID = 'guneydogu-anadolu';
+const SOUTHEAST_PIN_EDGE_CLEARANCE = 0.08;
+const SOUTHEAST_PIN_INSET_MAX_DISTANCE = 0.72;
 
 export function buildMapPins(records: readonly FolklorRecord[]): MapPin[] {
   return buildElementGroups(records).flatMap((group) => {
@@ -78,7 +112,42 @@ function isOffsetInsideRegion(pin: MapPin, offset: FanoutOffset): boolean {
   return containsPoint(feature, longitude, latitude);
 }
 
-function constrainedOffset(pin: MapPin, angle: number, radius: number, placed: Array<{ pin: MapPin; offset: FanoutOffset }>): FanoutOffset {
+function isInsideWithClearance(pin: MapPin, offset: FanoutOffset): boolean {
+  if (!isOffsetInsideRegion(pin, offset)) return false;
+  const clearance = SOUTHEAST_PIN_EDGE_CLEARANCE;
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (index * Math.PI) / 4;
+    if (!isOffsetInsideRegion(pin, {
+      x: offset.x + Math.cos(angle) * clearance,
+      y: offset.y + Math.sin(angle) * clearance,
+    })) return false;
+  }
+  return true;
+}
+
+function getSoutheastInteriorOffset(pin: MapPin): FanoutOffset {
+  if (pin.region !== SOUTHEAST_REGION_ID || isInsideWithClearance(pin, { x: 0, y: 0 })) return { x: 0, y: 0 };
+
+  const step = 0.04;
+  const angleSteps = 32;
+  for (let radius = step; radius <= SOUTHEAST_PIN_INSET_MAX_DISTANCE; radius += step) {
+    for (let index = 0; index < angleSteps; index += 1) {
+      const angle = (index * Math.PI * 2) / angleSteps;
+      const candidate = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+      if (isInsideWithClearance(pin, candidate)) return candidate;
+    }
+  }
+
+  return { x: 0, y: 0 };
+}
+
+function constrainedOffset(
+  pin: MapPin,
+  angle: number,
+  radius: number,
+  placed: Array<{ pin: MapPin; offset: FanoutOffset }>,
+  baseOffset: FanoutOffset,
+): FanoutOffset {
   const angularSteps = [0, ...Array.from({ length: 24 }, (_, index) => (index % 2 === 0 ? 1 : -1) * Math.ceil((index + 1) / 2))];
   const radiusScales = [1, 0.82, 0.66, 0.5, 0.36, 0.24, 0.14, 0.07, 0.025];
   let firstValid: FanoutOffset | null = null;
@@ -88,10 +157,13 @@ function constrainedOffset(pin: MapPin, angle: number, radius: number, placed: A
     const candidateAngle = angle + (angularStep * Math.PI) / 12;
     for (const radiusScale of radiusScales) {
       const candidate = {
-        x: Math.cos(candidateAngle) * radius * radiusScale,
-        y: Math.sin(candidateAngle) * radius * radiusScale,
+        x: baseOffset.x + Math.cos(candidateAngle) * radius * radiusScale,
+        y: baseOffset.y + Math.sin(candidateAngle) * radius * radiusScale,
       };
-      if (!isOffsetInsideRegion(pin, candidate)) continue;
+      const inside = pin.region === SOUTHEAST_REGION_ID
+        ? isInsideWithClearance(pin, candidate)
+        : isOffsetInsideRegion(pin, candidate);
+      if (!inside) continue;
       firstValid ??= candidate;
       const staysSeparate = placed.every(({ pin: otherPin, offset }) => {
         const [otherX, otherY] = toWorld(otherPin.anchor.lat, otherPin.anchor.lng);
@@ -101,13 +173,14 @@ function constrainedOffset(pin: MapPin, angle: number, radius: number, placed: A
     }
   }
 
-  return firstValid ?? { x: 0, y: 0 };
+  return firstValid ?? baseOffset;
 }
 
 export function getPinFanoutOffsets(pins: readonly MapPin[], collisionRadius = 0.075): Map<string, FanoutOffset> {
   const sortedPins = [...pins].sort((left, right) => left.id.localeCompare(right.id));
   const visited = new Set<string>();
   const offsets = new Map<string, FanoutOffset>();
+  const interiorOffsets = new Map(sortedPins.map((pin) => [pin.id, getSoutheastInteriorOffset(pin)]));
 
   for (const first of sortedPins) {
     if (visited.has(first.id)) continue;
@@ -130,7 +203,7 @@ export function getPinFanoutOffsets(pins: readonly MapPin[], collisionRadius = 0
 
     if (cluster.length === 1) {
       const only = cluster[0];
-      if (only) offsets.set(only.id, { x: 0, y: 0 });
+      if (only) offsets.set(only.id, interiorOffsets.get(only.id) ?? { x: 0, y: 0 });
       continue;
     }
 
@@ -138,7 +211,7 @@ export function getPinFanoutOffsets(pins: readonly MapPin[], collisionRadius = 0
     const placed: Array<{ pin: MapPin; offset: FanoutOffset }> = [];
     cluster.forEach((pin, index) => {
       const angle = -Math.PI / 2 + (index * Math.PI * 2) / cluster.length;
-      const offset = constrainedOffset(pin, angle, radius, placed);
+      const offset = constrainedOffset(pin, angle, radius, placed, interiorOffsets.get(pin.id) ?? { x: 0, y: 0 });
       offsets.set(pin.id, offset);
       placed.push({ pin, offset });
     });

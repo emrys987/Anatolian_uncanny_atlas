@@ -1,6 +1,7 @@
 import { MapControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useReducedMotion } from 'framer-motion';
+import { Lock } from 'lucide-react';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { MapControls as MapControlsImpl } from 'three-stdlib';
@@ -11,14 +12,17 @@ import regionalGeo from '../data/geo/regions.geo.json';
 import { TERRAIN_VERTEX_COUNT, terrainHeightAt } from '../map/buildTurkeyGeometry';
 import { CLOUD_SHADOW_LAYER_Z, createAmbientParticleGeometry, createLandBorderFogTexture, createRegionalFogTexture, getAmbientLayerState, getFogAnimationTime, GLOBAL_TERRAIN_FOG_STRENGTH, LAND_BORDER_FOG_LAYER_Z, LAND_BORDER_FOG_PROFILE, REGIONAL_FOG_PROFILE, SEA_PLANE_Z } from '../map/mapAmbience';
 import { toGeo, toWorld } from '../map/projection';
-import { fitRegionBounds, getMapCameraBounds, getRegionFocusDistance, REGION_FOCUS_MIN_DISTANCE } from '../map/camera-bounds';
-import { buildMapPins, getPinFanoutOffsets } from '../map/entity-pins';
+import { fitRegionBounds, getMapCameraBounds, getRegionFocusDistance, getRegionFocusProfile, getRegionFocusTarget } from '../map/camera-bounds';
+import { buildMapPins, getPinFanoutOffsets, isMapPinUnlocked } from '../map/entity-pins';
 import { getSurfaceAnchorHeight } from '../map/world-anchors';
 import { findMotifRecords } from '../map/motif-links';
 import { TerrainFromTextures } from '../map/TerrainFromTextures';
+import { RegionDetailLayer } from '../map/region-detail/RegionDetailLayer';
+import { MapContextLayer } from '../map/MapContextLayer';
+import { isRegionDetailEnabled } from '../map/region-detail/region-detail-config';
 import { terrainGrid, type TerrainHeightSampler } from '../map/terrain-sampler';
 import { loadCoastDistanceTexture } from '../map/coast-distance';
-import { CAMERA_MIN_DISTANCE, CAMERA_TILT_DEGREES, CAMERA_TWEEN_SECONDS, clampCameraDistance, clampCameraTarget, easeInOutCubic, get3DTransitionProgress, getCameraPosition, getReliefLightingProgress, OVERVIEW_RELIEF_FLOOR, zoomCameraPoseAroundPoint, type CameraPose, type CameraTarget } from '../map/camera-rig';
+import { CAMERA_MIN_DISTANCE, CAMERA_TWEEN_SECONDS, clampCameraDistance, clampCameraTarget, easeInOutCubic, get3DTransitionProgress, getCameraPosition, getReliefLightingProgress, OVERVIEW_RELIEF_FLOOR, zoomCameraPoseAroundPoint, type CameraPose, type CameraTarget } from '../map/camera-rig';
 import { getAnchorScreenPoint } from '../map/pin-projection';
 import { isTerrainDebugEnabled } from '../map/terrain-debug';
 import { getP95FrameTimeMs, shouldLowerTerrainDpr, TERRAIN_MAX_DPR, TERRAIN_SLOW_FRAME_MS } from '../map/terrain-performance';
@@ -222,10 +226,11 @@ export function createLandBorderFogMaterial() {
   return { material, mask, regionalMask, fallbackCoastTexture };
 }
 
-function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, reliefLighting, regionFocusProgress, controlsRef }: {
+function FocusRig({ focusKey, activeRegion, selectedRecord, pinFocusPoints, reducedMotion, heightAtGeo, reliefLighting, regionFocusProgress, controlsRef }: {
   focusKey: string;
   activeRegion: RegionId | null;
   selectedRecord?: FolklorRecord;
+  pinFocusPoints: readonly [number, number][];
   reducedMotion: boolean;
   heightAtGeo: (lat: number, lng: number) => number;
   reliefLighting: { value: number };
@@ -234,12 +239,13 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
 }) {
   const { camera, gl, invalidate, size } = useThree();
   const controls = controlsRef;
+  const focusProfile = getRegionFocusProfile(activeRegion);
   const initialized = useRef(false);
   const movement = useRef<{ fromTarget: THREE.Vector3; toTarget: THREE.Vector3; fromDistance: number; toDistance: number; fromTilt: number; toTilt: number; elapsed: number } | null>(null);
   const transitionGeneration = useRef(0);
   const aspect = Math.max(0.5, size.width / Math.max(1, size.height));
-  const tiltDegrees = activeRegion ? CAMERA_TILT_DEGREES : 0;
-  const minimumDistance = activeRegion ? REGION_FOCUS_MIN_DISTANCE : CAMERA_MIN_DISTANCE;
+  const tiltDegrees = activeRegion ? focusProfile.tiltDegrees : 0;
+  const minimumDistance = activeRegion ? focusProfile.minDistance : CAMERA_MIN_DISTANCE;
   const cameraBounds = getMapCameraBounds(aspect, terrainGrid.plane.width, terrainGrid.plane.height, tiltDegrees);
   const maxDistance = Math.max(cameraBounds.maxDistance, cameraBounds.overviewDistance * 1.08);
   const targetBounds = useMemo(() => ({
@@ -263,23 +269,30 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
     return result;
   }, [focusedFeature]);
   const regionFit = useMemo(() => activeRegion ? fitRegionBounds(focusedCoordinates, aspect, undefined, tiltDegrees) : null, [activeRegion, aspect, focusedCoordinates, tiltDegrees]);
+  const akdenizPinFit = useMemo(() => activeRegion === 'akdeniz' && !selectedRecord && pinFocusPoints.length > 0
+    ? fitRegionBounds(pinFocusPoints, aspect, undefined, tiltDegrees)
+    : null, [activeRegion, aspect, pinFocusPoints, selectedRecord, tiltDegrees]);
 
   useEffect(() => {
     const targetGeo = selectedRecord?.geo ?? regions.find((region) => region.id === activeRegion)?.mapPosition ?? { lat: 39, lng: 35.8 };
+    const fallbackTargetPoint: [number, number] = regionFit
+      ? [regionFit.centerX, regionFit.centerY]
+      : [terrainGrid.plane.centerX, terrainGrid.plane.centerY];
     const targetPoint = selectedRecord
       ? toWorld(targetGeo.lat, targetGeo.lng)
-      : regionFit
-        ? [regionFit.centerX, regionFit.centerY] as [number, number]
-        : [terrainGrid.plane.centerX, terrainGrid.plane.centerY] as [number, number];
+      : getRegionFocusTarget(activeRegion, pinFocusPoints, fallbackTargetPoint);
     const [targetLatitude, targetLongitude] = toGeo(targetPoint[0], targetPoint[1]);
     const targetHeight = heightAtGeo(targetLatitude, targetLongitude);
     const destinationCoordinates = clampCameraTarget([targetPoint[0], targetPoint[1], targetHeight], targetBounds);
     const destinationTarget = new THREE.Vector3(...destinationCoordinates);
+    const focusDistance = regionFit
+      ? getRegionFocusDistance(regionFit.distance, minimumDistance, focusProfile.distanceScale)
+      : cameraBounds.overviewDistance * 1.08;
     const distance = selectedRecord
       ? Math.max(minimumDistance, (regionFit?.distance ?? 8.5) * 0.62)
       : regionFit
-        ? getRegionFocusDistance(regionFit.distance)
-        : cameraBounds.overviewDistance * 1.08;
+        ? Math.max(focusDistance, akdenizPinFit?.distance ?? 0)
+        : focusDistance;
     const boundedDistance = clampCameraDistance(distance, minimumDistance, maxDistance);
     const control = controls.current;
     const setPose = (target: THREE.Vector3, nextDistance: number, nextTilt: number) => {
@@ -329,7 +342,7 @@ function FocusRig({ focusKey, activeRegion, selectedRecord, reducedMotion, heigh
     return () => {
       if (transitionGeneration.current === generation) transitionGeneration.current += 1;
     };
-  }, [camera, focusKey, activeRegion, selectedRecord, reducedMotion, heightAtGeo, invalidate, cameraBounds.overviewDistance, maxDistance, minimumDistance, regionFit, targetBounds, reliefLighting, regionFocusProgress, tiltDegrees]);
+  }, [camera, focusKey, activeRegion, selectedRecord, pinFocusPoints, reducedMotion, heightAtGeo, invalidate, cameraBounds.overviewDistance, maxDistance, minimumDistance, regionFit, akdenizPinFit, targetBounds, reliefLighting, regionFocusProgress, tiltDegrees, focusProfile.distanceScale]);
 
   useEffect(() => {
     const element = gl.domElement;
@@ -482,8 +495,29 @@ export function buildPins(records: readonly FolklorRecord[], activeRegion: Regio
   });
 }
 
-function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, matchingRecordIds, motifSelected, onSelectPin }: {
-  pin: PositionedMapPin;
+function PinEmblem() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="record-pin__emblem"
+      data-pin-emblem="true"
+      viewBox="0 0 72 100"
+    >
+      <path
+        className="record-pin__emblem-outer"
+        d="M36 2 C36 26 39 34 43 39 C50 45 61 48 70 50 C61 52 50 55 43 61 C39 66 36 74 36 98 C36 74 33 66 29 61 C22 55 11 52 2 50 C11 48 22 45 29 39 C33 34 36 26 36 2Z"
+      />
+      <path
+        className="record-pin__emblem-inner"
+        d="M36 15 C36 29 38 39 41 43 C46 46 55 49 60 50 C55 51 46 54 41 57 C38 61 36 68 36 85 C36 68 34 61 31 57 C26 54 17 51 12 50 C17 49 26 46 31 43 C34 39 36 29 36 15Z"
+      />
+      <path className="record-pin__emblem-glint" d="m36 40 6 10-6 10-6-10 6-10Z" />
+    </svg>
+  );
+}
+
+export function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, matchingRecordIds, motifSelected, onSelectPin }: {
+  pin: MapPin;
   staggerIndex: number;
   animateIn: boolean;
   selectedRecordId: string | null;
@@ -496,6 +530,8 @@ function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, matchingRec
   const isSelected = pin.records.some((record) => record.id === selectedRecordId);
   const isLowConfidence = pin.records.every((record) => record.lowConfidence || record.confidence === 'Düşük');
   const isMotifMatch = pin.records.some((record) => matchingRecordIds.has(record.id));
+  const isLocked = !isMapPinUnlocked(pin.id);
+  const canSelectPin = !isLocked && onSelectPin !== undefined;
   const accessibleNames = pin.name;
   const stagger = `${Math.min(staggerIndex, 32) * 28}ms`;
 
@@ -503,16 +539,17 @@ function RecordPin({ pin, staggerIndex, animateIn, selectedRecordId, matchingRec
       <div className="record-pin-wrap">
         <button
           type="button"
-          className={`record-pin ${onSelectPin ? '' : 'is-pending'} ${pin.records.length > 1 ? 'is-cluster' : ''} ${isSelected ? 'is-selected' : ''} ${isLowConfidence ? 'is-low-confidence' : ''} ${motifSelected ? (isMotifMatch ? 'is-motif-match' : 'is-motif-muted') : ''} ${animateIn ? 'intro-enter' : ''}`}
+          className={`record-pin ${onSelectPin ? '' : 'is-pending'} ${isLocked ? 'is-locked' : ''} ${pin.records.length > 1 ? 'is-cluster' : ''} ${isSelected ? 'is-selected' : ''} ${isLowConfidence ? 'is-low-confidence' : ''} ${motifSelected ? (isMotifMatch ? 'is-motif-match' : 'is-motif-muted') : ''} ${animateIn ? 'intro-enter' : ''}`}
           style={{ '--intro-delay': stagger } as CSSProperties}
-          onClick={onSelectPin ? () => onSelectPin(pin) : undefined}
-          aria-disabled={onSelectPin ? undefined : 'true'}
-          aria-label={`Hikâye pini: ${accessibleNames}`}
+          onClick={canSelectPin ? () => onSelectPin(pin) : undefined}
+          aria-disabled={canSelectPin ? undefined : 'true'}
+          aria-label={`${isLocked ? 'Kilitli hikâye pini' : 'Hikâye pini'}: ${accessibleNames}`}
           data-record-id={pin.id}
           data-motif-match={motifSelected ? isMotifMatch : undefined}
           title={accessibleNames}
         >
-          <span />
+          <PinEmblem />
+          {isLocked && <Lock className="record-pin__lock" data-pin-lock="true" size={11} strokeWidth={2} aria-hidden="true" />}
         </button>
         <div className="pin-rollover" role="tooltip">
           <strong>{pin.name}</strong>
@@ -576,9 +613,11 @@ function PinLayer({ anchors, overlayTarget, anchorElements }: {
   return null;
 }
 
-function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabled, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget, anchorElements, onAnchorsChange, debugEnabled, debugElement }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement }; anchorElements: ReadonlyMap<string, HTMLDivElement>; onAnchorsChange: (anchors: readonly MapOverlayAnchor[]) => void; debugEnabled: boolean; debugElement: { current: HTMLPreElement | null } }) {
+function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabled, onSelectRegion, onSelectPin, onReady, reducedMotion, introReveal, overlayTarget, anchorElements, onAnchorsChange, debugEnabled, debugElement, regionDetailEnabled }: AtlasMapProps & { reducedMotion: boolean; overlayTarget: { current: HTMLDivElement }; anchorElements: ReadonlyMap<string, HTMLDivElement>; onAnchorsChange: (anchors: readonly MapOverlayAnchor[]) => void; debugEnabled: boolean; debugElement: { current: HTMLPreElement | null }; regionDetailEnabled: boolean }) {
   const { camera, gl, scene, invalidate, setDpr } = useThree();
   const controlsRef = useRef<MapControlsImpl>(null);
+  const detailActive = regionDetailEnabled && activeRegion !== null;
+  const focusProfile = getRegionFocusProfile(activeRegion);
   const [heightSampler, setHeightSampler] = useState<TerrainHeightSampler | null>(null);
   const reliefLighting = useRef({ value: OVERVIEW_RELIEF_FLOOR }).current;
   const regionFocusProgress = useRef({ value: 0 }).current;
@@ -626,12 +665,24 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabl
   useEffect(() => {
     landBorderFogMaterial.uniforms['uCoast']!.value = coastTexture ?? landBorderFog.fallbackCoastTexture;
   }, [coastTexture, landBorderFog.fallbackCoastTexture, landBorderFogMaterial]);
+  useEffect(() => {
+    if (!waterMaterial) return;
+    const background = waterMaterial.uniforms['uBg']?.value;
+    const deep = waterMaterial.uniforms['uDeep']?.value;
+    const shelf = waterMaterial.uniforms['uShelf']?.value;
+    if (background instanceof THREE.Color) background.set(focusProfile.sea.background);
+    if (deep instanceof THREE.Color) deep.set(focusProfile.sea.deep);
+    if (shelf instanceof THREE.Color) shelf.set(focusProfile.sea.shelf);
+    invalidate();
+  }, [focusProfile, invalidate, waterMaterial]);
   const [hoveredRegion, setHoveredRegion] = useState<string | null>(null);
   const pins = useMemo(() => buildPins(records, activeRegion), [records, activeRegion]);
+  const pinFocusPoints = useMemo(() => pins.map((pin) => pin.position), [pins]);
   const matchingRecordIds = useMemo(() => new Set(findMotifRecords(records, motifFilter).map((record) => record.id)), [motifFilter, records]);
   const selectedRecord = records.find((record) => record.id === selectedRecordId);
   const focusKey = `${activeRegion ?? 'overview'}:${selectedRecordId ?? ''}`;
   const anchors = useMemo<MapOverlayAnchor[]>(() => {
+    if (detailActive) return [];
     if (activeRegion === null) return regions.map((region, index) => {
       const [x, y] = toWorld(region.mapPosition.lat, region.mapPosition.lng);
       const height = heightAtGeo(region.mapPosition.lat, region.mapPosition.lng);
@@ -651,7 +702,7 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabl
       zIndex: 90,
       content: <RecordPin pin={pin} staggerIndex={index} animateIn selectedRecordId={selectedRecordId} matchingRecordIds={matchingRecordIds} motifSelected={motifFilter !== null} onSelectPin={onSelectPin} />,
     }));
-  }, [activeRegion, heightAtGeo, introReveal, matchingRecordIds, motifFilter, onSelectPin, onSelectRegion, pins, selectedRecordId]);
+  }, [activeRegion, detailActive, heightAtGeo, introReveal, matchingRecordIds, motifFilter, onSelectPin, onSelectRegion, pins, selectedRecordId]);
   useEffect(() => {
     onAnchorsChange(anchors);
   }, [anchors, onAnchorsChange]);
@@ -707,7 +758,7 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabl
     landBorderFogMaterial.uniforms['uTime']!.value = ambient.fog ? getFogAnimationTime(time, reducedMotion) : 0;
     landBorderFogMaterial.uniforms['uFocusProgress']!.value = regionFocusProgress.value;
 
-    if (enabled && (debugEnabled || (!reducedMotion && (ambient.water || ambient.cloudShadows || ambient.particles)))) state.invalidate();
+    if (enabled && !detailActive && (debugEnabled || (!reducedMotion && (ambient.water || ambient.cloudShadows || ambient.particles)))) state.invalidate();
 
     const frame = frameMetrics.current;
     const frameMilliseconds = delta * 1000;
@@ -751,44 +802,50 @@ function ReliefMap({ records, activeRegion, selectedRecordId, motifFilter, enabl
 
   return (
     <>
-      <color attach="background" args={['#091619']} />
+      <color attach="background" args={[focusProfile.sea.background]} />
       <ambientLight intensity={2.1} color="#c7d6c4" />
       <directionalLight position={[-5, 7, 11]} intensity={3.1} color="#d7bb7d" />
       <pointLight position={[5, -3, 5]} intensity={1.6} color="#317f7e" />
-      {waterMaterial && <mesh position={[0, 0, SEA_PLANE_Z]}>
-        <planeGeometry args={[80, 60]} />
-        <primitive object={waterMaterial} attach="material" />
-      </mesh>}
-      {ambient.cloudShadows && <mesh position={[0, 0, CLOUD_SHADOW_LAYER_Z]}>
-        <planeGeometry args={[80, 60]} />
-        <primitive object={cloudMaterial} attach="material" />
-      </mesh>}
-      <mesh position={[0, 0, LAND_BORDER_FOG_LAYER_Z]}>
-        <planeGeometry args={[80, 60]} />
-        <primitive object={landBorderFogMaterial} attach="material" />
-      </mesh>
-      <Suspense fallback={null}>
-        <TerrainFromTextures
-          globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH}
-          reducedMotion={reducedMotion}
-          onHeightSamplerReady={onHeightSamplerReady}
-          onSelectRegion={onSelectRegion}
-          onHoverRegion={setHoveredRegion}
-          activeRegion={activeRegion}
-          hoveredRegion={hoveredRegion}
-          coastTexture={coastTexture}
-          reliefLighting={reliefLighting}
-          regionFocusProgress={regionFocusProgress}
-          debugHeightParity={debugEnabled}
-          onHeightParityMeasured={onHeightParityMeasured}
-        />
-      </Suspense>
-      {ambient.particles && <points geometry={particles} material={particleMaterial} frustumCulled={false} />}
-      {leyLineGeometry && <lineSegments geometry={leyLineGeometry}><lineBasicMaterial color="#d0b372" transparent opacity={0.54} /></lineSegments>}
-      {fanoutGeometry && <lineSegments geometry={fanoutGeometry}><lineBasicMaterial color="#c8b27a" transparent opacity={0.68} /></lineSegments>}
-      <PinLayer anchors={anchors} overlayTarget={overlayTarget} anchorElements={anchorElements} />
+      {!detailActive && <>
+        {waterMaterial && <mesh position={[0, 0, SEA_PLANE_Z]}>
+          <planeGeometry args={[80, 60]} />
+          <primitive object={waterMaterial} attach="material" />
+        </mesh>}
+        <Suspense fallback={null}><MapContextLayer /></Suspense>
+        {ambient.cloudShadows && <mesh position={[0, 0, CLOUD_SHADOW_LAYER_Z]}>
+          <planeGeometry args={[80, 60]} />
+          <primitive object={cloudMaterial} attach="material" />
+        </mesh>}
+        <mesh position={[0, 0, LAND_BORDER_FOG_LAYER_Z]}>
+          <planeGeometry args={[80, 60]} />
+          <primitive object={landBorderFogMaterial} attach="material" />
+        </mesh>
+        <Suspense fallback={null}>
+          <TerrainFromTextures
+            globalFogStrength={GLOBAL_TERRAIN_FOG_STRENGTH}
+            reducedMotion={reducedMotion}
+            onHeightSamplerReady={onHeightSamplerReady}
+            onSelectRegion={onSelectRegion}
+            onHoverRegion={setHoveredRegion}
+            activeRegion={activeRegion}
+            hoveredRegion={hoveredRegion}
+            coastTexture={coastTexture}
+            reliefLighting={reliefLighting}
+            regionFocusProgress={regionFocusProgress}
+            focusSkirtColor={focusProfile.skirtColor}
+            debugHeightParity={debugEnabled}
+            onHeightParityMeasured={onHeightParityMeasured}
+          />
+        </Suspense>
+        {ambient.particles && <points geometry={particles} material={particleMaterial} frustumCulled={false} />}
+        {leyLineGeometry && <lineSegments geometry={leyLineGeometry}><lineBasicMaterial color="#d0b372" transparent opacity={0.54} /></lineSegments>}
+        {fanoutGeometry && <lineSegments geometry={fanoutGeometry}><lineBasicMaterial color="#c8b27a" transparent opacity={0.68} /></lineSegments>}
+        <PinLayer anchors={anchors} overlayTarget={overlayTarget} anchorElements={anchorElements} />
+      </>}
 
-      <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} reliefLighting={reliefLighting} regionFocusProgress={regionFocusProgress} controlsRef={controlsRef} />
+      {detailActive && activeRegion
+        ? <Suspense fallback={null}><RegionDetailLayer key={activeRegion} regionId={activeRegion} reducedMotion={reducedMotion} /></Suspense>
+        : <FocusRig focusKey={focusKey} activeRegion={activeRegion} selectedRecord={selectedRecord} pinFocusPoints={pinFocusPoints} reducedMotion={reducedMotion} heightAtGeo={heightAtGeo} reliefLighting={reliefLighting} regionFocusProgress={regionFocusProgress} controlsRef={controlsRef} />}
     </>
   );
 }
@@ -811,9 +868,21 @@ export function AtlasMapFallback({ records, activeRegion, onSelectRegion, onSele
         </div>
       ) : (
         <div className="map-fallback__list" aria-label={`${regions.find((region) => region.id === activeRegion)?.name ?? activeRegion} hikâyeleri`}>
-          {pins.map((pin) => <button className="map-fallback__item" key={pin.id} type="button" onClick={() => onSelectPin?.(pin)} aria-label={`Hikâye pini: ${pin.name}`}>
-            {pin.name}<small>{pin.records[0]?.geo.label ?? 'Bölge'}</small>
-          </button>)}
+          {pins.map((pin) => {
+            const isUnlocked = isMapPinUnlocked(pin.id);
+            return <button
+              className={`map-fallback__item ${isUnlocked ? '' : 'is-locked'}`}
+              key={pin.id}
+              type="button"
+              disabled={!isUnlocked}
+              aria-disabled={isUnlocked ? undefined : 'true'}
+              onClick={isUnlocked && onSelectPin ? () => onSelectPin(pin) : undefined}
+              aria-label={`${isUnlocked ? 'Hikâye pini' : 'Kilitli hikâye pini'}: ${pin.name}`}
+              data-record-id={pin.id}
+            >
+              {pin.name}<small>{isUnlocked ? '' : 'Kilitli · '}{pin.records[0]?.geo.label ?? 'Bölge'}</small>
+            </button>;
+          })}
         </div>
       )}
     </div>
@@ -845,6 +914,7 @@ export function AtlasMap(props: AtlasMapProps) {
   const anchorElements = useRef(new Map<string, HTMLDivElement>());
   const debugElement = useRef<HTMLPreElement | null>(null);
   const debugEnabled = typeof window !== 'undefined' && isTerrainDebugEnabled(window.location.search);
+  const regionDetailEnabled = typeof window !== 'undefined' && isRegionDetailEnabled(window.location.search);
   const onAnchorsChange = useCallback((nextAnchors: readonly MapOverlayAnchor[]) => setAnchors(nextAnchors), []);
   const registerAnchor = useCallback((key: string, element: HTMLDivElement | null) => {
     if (element) anchorElements.current.set(key, element);
@@ -864,8 +934,13 @@ export function AtlasMap(props: AtlasMapProps) {
             {anchor.content}
           </div>)}
         </div>
+        {regionDetailEnabled && <div
+          key={props.activeRegion ?? 'overview'}
+          className={`region-transition-veil ${props.activeRegion ? 'is-veiling' : ''}`}
+          aria-hidden="true"
+        />}
         <Canvas className="atlas-canvas" fallback={<AtlasMapFallback {...props} />} frameloop="demand" dpr={[1, TERRAIN_MAX_DPR]} camera={{ position: [0, 0, 21], fov: 34, near: 0.1, far: 100 }} gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}>
-          <ReliefMap {...props} reducedMotion={reducedMotion} overlayTarget={overlayTarget} anchorElements={anchorElements.current} onAnchorsChange={onAnchorsChange} debugEnabled={debugEnabled} debugElement={debugElement} />
+          <ReliefMap {...props} reducedMotion={reducedMotion} overlayTarget={overlayTarget} anchorElements={anchorElements.current} onAnchorsChange={onAnchorsChange} debugEnabled={debugEnabled} debugElement={debugElement} regionDetailEnabled={regionDetailEnabled} />
         </Canvas>
         {debugEnabled && <pre ref={debugElement} className="terrain-debug" aria-live="off">Arazi ölçümleri hazırlanıyor…</pre>}
       </>

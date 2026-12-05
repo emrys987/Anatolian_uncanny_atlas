@@ -1,0 +1,34 @@
+{
+  "bounds": {
+    "minLng": 6,
+    "maxLng": 66,
+    "minLat": 15,
+    "maxLat": 62
+  },
+  "overviewBounds": {
+    "minLng": 13,
+    "maxLng": 58,
+    "minLat": 20,
+    "maxLat": 58
+  },
+  "rasterWidth": 2048,
+  "texturePath": "/terrain/map-context.png",
+  "artwork": {
+    "texturePath": "/terrain/map-context-artwork.png",
+    "northTexturePath": "/terrain/map-context-artwork-north.png",
+    "southTexturePath": "/terrain/map-context-artwork-south.png",
+    "sourceWidth": 1344,
+    "sourceHeight": 756,
+    "edgeExtensionPixels": 246,
+    "edgeExtensionWorldPixels": 350,
+    "countryBounds": {
+      "minX": 0.29,
+      "maxX": 0.74,
+      "minY": 0.32,
+      "maxY": 0.66
+    },
+    "edgeFadeWidth": 44,
+    "countryMaskExpandPixels": 14,
+    "countryMaskFeatherPixels": 18
+  }
+}

@@ -3,7 +3,7 @@ import { portraitAssetPathForRecord } from '../../data/portraitAssets';
 interface PortraitArtworkProps {
   recordId: string;
   className: string;
-  onLoad?: () => void;
+  onLoad?: (width: number, height: number) => void;
   onError?: () => void;
 }
 
@@ -16,9 +16,10 @@ export function PortraitArtwork({ recordId, className, onLoad, onError }: Portra
       alt=""
       aria-hidden="true"
       className={className}
+      data-record-id={recordId}
       decoding="async"
       onError={onError}
-      onLoad={onLoad}
+      onLoad={(event) => onLoad?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
       src={src}
     />
   );

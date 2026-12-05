@@ -25,6 +25,7 @@ interface TerrainFromTexturesProps {
   coastTexture: THREE.DataTexture | null;
   reliefLighting: { value: number };
   regionFocusProgress: { value: number };
+  focusSkirtColor: readonly [number, number, number];
   debugHeightParity?: boolean;
   onHeightParityMeasured?: (error: number) => void;
 }
@@ -104,6 +105,7 @@ const terrainFragmentShader = `
   uniform float uGlobalFogStrength;
   uniform float uGlobalFogTime;
   uniform vec3 uGlobalFogColor;
+  uniform vec3 uSkirtColor;
   varying vec2 vTerrainUv;
   varying vec3 vTerrainNormal;
   varying float vSkirtFace;
@@ -119,7 +121,7 @@ const terrainFragmentShader = `
   void main() {
     vec3 albedo;
     if (vSkirtFace > 0.5) {
-      albedo = vec3(0.007, 0.014, 0.013);
+      albedo = uSkirtColor;
     } else {
       vec4 regionLayer = texture2D(uRegionLayer, vTerrainUv);
       if (regionLayer.a < 0.5) discard;
@@ -196,6 +198,7 @@ export function createTerrainShaderMaterial(
       uReliefMax: { value: RELIEF_MAX },
       uHeightGamma: { value: HEIGHT_GAMMA },
       uSkirtFloor: { value: TERRAIN_SKIRT_FLOOR },
+      uSkirtColor: { value: new THREE.Vector3(0.007, 0.014, 0.013) },
       uRegionDistanceRange: { value: 16 },
       uCoastDistanceRange: { value: 8 },
       uActiveRegion: { value: 0 },
@@ -219,7 +222,7 @@ export function createTerrainShaderMaterial(
   });
 }
 
-export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeightSamplerReady, onSelectRegion, onHoverRegion, activeRegion, hoveredRegion, coastTexture, reliefLighting, regionFocusProgress, debugHeightParity = false, onHeightParityMeasured }: TerrainFromTexturesProps) {
+export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeightSamplerReady, onSelectRegion, onHoverRegion, activeRegion, hoveredRegion, coastTexture, reliefLighting, regionFocusProgress, focusSkirtColor, debugHeightParity = false, onHeightParityMeasured }: TerrainFromTexturesProps) {
   const { gl } = useThree();
   const coastProbeVector = useMemo(() => new THREE.Vector3(), []);
   const coastProbeEndVector = useMemo(() => new THREE.Vector3(), []);
@@ -307,6 +310,11 @@ export function TerrainFromTextures({ globalFogStrength, reducedMotion, onHeight
     material.uniforms['uActiveRegion']!.value = Math.max(0, activeIndex);
     material.uniforms['uHoverRegion']!.value = Math.max(0, hoverIndex);
   }, [activeRegion, hoveredRegion, material]);
+
+  useEffect(() => {
+    const skirtColor = material.uniforms['uSkirtColor']?.value;
+    if (skirtColor instanceof THREE.Vector3) skirtColor.set(...focusSkirtColor);
+  }, [focusSkirtColor, material]);
 
   useEffect(() => {
     onHeightSamplerReady(heightSampler);

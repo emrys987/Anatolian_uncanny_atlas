@@ -1,10 +1,8 @@
 import { Compass, Volume2, VolumeX } from 'lucide-react';
-import { AnimatePresence } from 'framer-motion';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useProceduralAmbience } from './audio/useProceduralAmbience';
 import { PinPreview } from './grimoire/components/PinPreview';
 import { ElementGroupChooser } from './grimoire/components/ElementGroupChooser';
-import { GrimoireStage } from './grimoire/components/GrimoireStage';
 import { TitleScreen } from './components/intro/TitleScreen';
 import { useMap } from './context/MapReducer';
 import { activeFolkloreData } from './data/activeFolkloreData';
@@ -18,7 +16,6 @@ const AtlasMap = lazy(() => import('./components/AtlasMap').then((module) => ({ 
 export default function App() {
   const { state, dispatch } = useMap();
   const intro = useIntroState();
-  const [activeGroup, setActiveGroup] = useState<ElementGroup | null>(null);
   const [previewGroup, setPreviewGroup] = useState<ElementGroup | null>(null);
   const [pendingGroups, setPendingGroups] = useState<ElementGroup[] | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -33,15 +30,12 @@ export default function App() {
   const audio = useProceduralAmbience();
   useEffect(() => { audio.setRegion(state.activeRegion); }, [audio.setRegion, state.activeRegion]);
   useEffect(() => {
-    if (intro.visible || !mapReady || activeGroup) return;
+    if (intro.visible || !mapReady) return;
     const previousRegion = previousActiveRegion.current;
     previousActiveRegion.current = state.activeRegion;
     const frame = window.requestAnimationFrame(() => {
       if (state.activeRegion) {
-        const selectedPin = state.selectedRecordId
-          ? document.querySelector<HTMLButtonElement>(`.record-pin[data-record-id="${state.selectedRecordId}"]`)
-          : null;
-        (selectedPin ?? document.querySelector<HTMLButtonElement>('.record-pin:not([aria-disabled="true"]), .map-fallback__item'))?.focus({ preventScroll: true });
+        document.querySelector<HTMLButtonElement>('.record-pin:not([aria-disabled="true"]), .map-fallback__item')?.focus({ preventScroll: true });
       } else if (previousRegion) {
         document.querySelector<HTMLButtonElement>(`.map-crest[data-region-id="${previousRegion}"], .map-fallback__item[data-region-id="${previousRegion}"]`)?.focus({ preventScroll: true });
       } else {
@@ -49,7 +43,7 @@ export default function App() {
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeGroup, intro.visible, mapReady, state.activeRegion, state.selectedRecordId]);
+  }, [intro.visible, mapReady, state.activeRegion]);
   const selectRegion = useCallback((region: RegionId) => {
     setPendingGroups(null);
     setPreviewGroup(null);
@@ -71,25 +65,14 @@ export default function App() {
     setPendingGroups(null);
     window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }, []);
-  const continueToStory = useCallback(() => {
-    if (!previewGroup) return;
-    setActiveGroup(previewGroup);
-    setPreviewGroup(null);
-  }, [previewGroup]);
-  const closeStory = useCallback(() => {
-    setActiveGroup(null);
-    dispatch({ type: 'CLOSE_RECORD' });
-  }, [dispatch]);
   const closePreview = useCallback(() => {
     setPreviewGroup(null);
+    dispatch({ type: 'CLOSE_RECORD' });
     window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
-  }, []);
-  const recordStoryOpened = useCallback((record: FolklorRecord) => {
+  }, [dispatch]);
+  const recordPreviewOpened = useCallback((record: FolklorRecord) => {
     dispatch({ type: 'OPEN_RECORD', recordId: record.id, region: record.region });
   }, [dispatch]);
-  const restoreTriggerFocus = useCallback(() => {
-    triggerRef.current?.focus({ preventScroll: true });
-  }, []);
   const toggleAudio = async () => {
     if (audio.isPlaying) {
       await audio.stop();
@@ -144,16 +127,7 @@ export default function App() {
       </main>
 
       {pendingGroups && <ElementGroupChooser groups={pendingGroups} onChoose={chooseGroup} onClose={closeGroupChooser} />}
-      {previewGroup && <PinPreview group={previewGroup} onClose={closePreview} onContinue={continueToStory} />}
-      <AnimatePresence onExitComplete={restoreTriggerFocus}>
-        {activeGroup && <GrimoireStage
-          activeMotif={state.motifFilter}
-          group={activeGroup}
-          onClose={closeStory}
-          onSelectMotif={(motif) => dispatch({ type: 'SET_MOTIF_FILTER', motif })}
-          onStoryChange={recordStoryOpened}
-        />}
-      </AnimatePresence>
+      {previewGroup && <PinPreview key={previewGroup.elementId} group={previewGroup} onClose={closePreview} onRecordChange={recordPreviewOpened} />}
       {intro.visible && <TitleScreen ready={mapAssetsReady} mapUnavailable={mapUnavailable} onReveal={revealMap} onComplete={intro.complete} />}
     </div>
   );

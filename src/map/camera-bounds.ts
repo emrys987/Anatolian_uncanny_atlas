@@ -1,11 +1,84 @@
 import { CAMERA_TILT_DEGREES } from './camera-rig';
 import { RELIEF_MAX } from './terrain-height';
+import type { RegionId } from '../types/folklore';
 
 const CAMERA_FOV_DEGREES = 34;
 const MAP_FIT_WIDTH = 17.5;
 const MAP_FIT_HEIGHT = 10.5;
 export const REGION_FOCUS_DISTANCE_SCALE = 0.65;
 export const REGION_FOCUS_MIN_DISTANCE = 4.25;
+
+export interface RegionFocusProfile {
+  tiltDegrees: number;
+  distanceScale: number;
+  minDistance: number;
+  sea: { background: string; deep: string; shelf: string };
+  skirtColor: readonly [number, number, number];
+}
+
+const STANDARD_REGION_FOCUS_PROFILE: RegionFocusProfile = Object.freeze({
+  tiltDegrees: CAMERA_TILT_DEGREES,
+  distanceScale: REGION_FOCUS_DISTANCE_SCALE,
+  minDistance: REGION_FOCUS_MIN_DISTANCE,
+  sea: Object.freeze({ background: '#091619', deep: '#0b1a1d', shelf: '#213131' }),
+  skirtColor: Object.freeze([0.007, 0.014, 0.013]) as readonly [number, number, number],
+});
+
+const CLOSE_REGION_FOCUS_PROFILE: RegionFocusProfile = Object.freeze({
+  tiltDegrees: 64,
+  distanceScale: 0.52,
+  minDistance: 3.5,
+  sea: Object.freeze({ background: '#60766a', deep: '#68806f', shelf: '#80947e' }),
+  skirtColor: Object.freeze([0.024, 0.04, 0.03]) as readonly [number, number, number],
+});
+
+const IC_ANADOLU_FOCUS_PROFILE: RegionFocusProfile = Object.freeze({
+  ...CLOSE_REGION_FOCUS_PROFILE,
+  tiltDegrees: 59,
+});
+
+const AKDENIZ_FOCUS_PROFILE: RegionFocusProfile = Object.freeze({
+  ...CLOSE_REGION_FOCUS_PROFILE,
+  distanceScale: CLOSE_REGION_FOCUS_PROFILE.distanceScale * 0.7,
+  minDistance: 2.8,
+});
+
+const closeRegionIds = new Set<RegionId>([
+  'ege',
+  'guneydogu-anadolu',
+  'akdeniz',
+  'dogu-anadolu',
+]);
+
+export function getRegionFocusProfile(regionId: RegionId | null): RegionFocusProfile {
+  if (regionId === 'akdeniz') return AKDENIZ_FOCUS_PROFILE;
+  if (regionId === 'ic-anadolu') return IC_ANADOLU_FOCUS_PROFILE;
+  return regionId && closeRegionIds.has(regionId) ? CLOSE_REGION_FOCUS_PROFILE : STANDARD_REGION_FOCUS_PROFILE;
+}
+
+export function getPointCentroid(points: readonly [number, number][]): [number, number] | null {
+  let xTotal = 0;
+  let yTotal = 0;
+  let count = 0;
+
+  for (const [x, y] of points) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    xTotal += x;
+    yTotal += y;
+    count += 1;
+  }
+
+  return count > 0 ? [xTotal / count, yTotal / count] : null;
+}
+
+export function getRegionFocusTarget(
+  regionId: RegionId | null,
+  pinPositions: readonly [number, number][],
+  fallback: [number, number],
+): [number, number] {
+  if (regionId !== 'akdeniz') return fallback;
+  return getPointCentroid(pinPositions) ?? fallback;
+}
 
 function getTiltComponents(tiltDegrees: number) {
   const angle = (Math.max(0, Math.min(80, tiltDegrees)) * Math.PI) / 180;
@@ -23,10 +96,15 @@ export interface RegionMapBounds {
   distance: number;
 }
 
-export function getRegionFocusDistance(fitDistance: number, minDistance = REGION_FOCUS_MIN_DISTANCE): number {
+export function getRegionFocusDistance(
+  fitDistance: number,
+  minDistance = REGION_FOCUS_MIN_DISTANCE,
+  distanceScale = REGION_FOCUS_DISTANCE_SCALE,
+): number {
   const safeMinDistance = Number.isFinite(minDistance) ? Math.max(0.001, minDistance) : REGION_FOCUS_MIN_DISTANCE;
   const safeFitDistance = Number.isFinite(fitDistance) ? Math.max(0.001, fitDistance) : safeMinDistance;
-  return Math.max(safeMinDistance, safeFitDistance * REGION_FOCUS_DISTANCE_SCALE);
+  const safeDistanceScale = Number.isFinite(distanceScale) ? Math.max(0.1, distanceScale) : REGION_FOCUS_DISTANCE_SCALE;
+  return Math.max(safeMinDistance, safeFitDistance * safeDistanceScale);
 }
 
 export function fitRegionBounds(

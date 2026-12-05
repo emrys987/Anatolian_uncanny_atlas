@@ -6,7 +6,7 @@ export const folkloreData = [
     "region": "marmara-trakya",
     "name": "Bocuk",
     "location": "Çamlıca, Keşan, Edirne",
-    "summary": "Çamlıca’daki anlatıda Bocuk, 6 Ocak gecesi, kışın en sert gecesinde insan görünümünde dolaştığı düşünülen beyaz bir doğaüstü varlıktır. Gece yalnızca eğlence değildir: ev halkı, hayvanlar ve özellikle yeni doğum yapmış inekler Bocuk’un gazabından korunmaya çalışır. Anlatının bir varyantında Bocuk’un kabağı sevdiği ve kabak pişen eve kötülük yapmayacağı söylenir; bu yüzden kabak tatlısı hazırlanır, herkes en az bir lokma yer ve bir tepsi ahırın çatısına bırakılır. Başka bir varyantta kabak yememiş kişinin sırtına Bocuk’un bineceği düşünülür. Gece çocuklara Bocuk hikâyeleri anlatılır; gençler beyaz çarşaf ve makyajla sokaklarda dolaşır, pencereleri tıklatır ve “Bocuk geliyor” diyerek komşuları korkutur. Kaynak ayrıca Bocuk karısı/Bocuk cadısının ahıra girip inekleri emdiği, ineğin bir daha süt vermediği inanışını kaydeder. Bu nedenle varlık tek bir sabit biçime indirgenemez: beyaz insansı Bocuk, Bocuk karısı ve Bocuk cadısı aynı kış gecesi kompleksinin ayrı adlandırmalarıdır. Güncel festival biçimi 2004 sonrası kamusal etkinliğe dönüşmüş olsa da kaynak, ev içi kabak pişirme ve korkutma ritüellerinin daha eski olduğunu belirtir [2].",
+    "summary": "Çamlıca’da 6 Ocak gecesi, kışın en sert ayazında beyaz, insan biçimli Bocuk’un dolaştığı söylenir. Gece pencereler tıklatılır; beyaz çarşaflara bürünen gençler “Bocuk geliyor” diye komşuları ürpertir.\n\nEv halkının asıl nöbeti ahırdadır. Yeni doğurmuş inekler gözetilir; kabak tatlısı pişirilir, herkes bir lokma yer, bir tepsi de ahırın çatısına bırakılır. Kabağını yemeyenin sırtına Bocuk binebilir derler. Ahırdan gelen en küçük ses bile o beyaz yüzü geceye geri çağırır.",
     "motifs": [
       "kışın en sert gecesi",
       "beyaz insansı varlık",
@@ -39,7 +39,7 @@ export const folkloreData = [
     "region": "marmara-trakya",
     "name": "Bocuk karısı / Bocuk cadısı",
     "location": "Çamlıca, Keşan, Edirne",
-    "summary": "Bu varyant Bocuk adının tek başına bir gece varlığı olarak değil, kadın biçimli bir cadı ya da yaşlı kadın olarak kişileştirildiği anlatıdır. Çamlıca kaydında Bocuk cadısının 6 Ocak gecesi dolaştığı, ahırlara girerek yeni doğum yapmış inekleri emdiği ve bunun sonucunda ineğin süt vermeyi kestiği söylenir. Tehdit doğrudan insana yönelmekten çok, ev ekonomisinin ve hayvan varlığının zedelenmesi biçimindedir. Korunma yöntemi korkuyu yok saymak değil, varlığın arzusunu yerine getirmektir: kabak tatlısı pişirilir ve gece ahırın çatısına bırakılır. Kaynakta Bocuk’un kabak kokusunu sevdiği, kabak pişen eve girmeyeceği ve kabağın gazabı önlediği anlatılır. Aynı gecede evlerde toplanmak, yiyecek paylaşmak ve çocuklara korku hikâyeleri anlatmak da korunmanın topluluk biçimidir. Bu varyantta cadı, karanlıkta dolaşan soyut kötü ruh ile gündelik ev-hayvan düzenine müdahale eden somut bir gece ziyaretçisi arasında durur. Bocuk ile Bocuk karısı/cadısı adları kaynakta yan yana geçtiği için bunları ayrı bir kozmoloji değil, aynı yerel anlatı kümesinin cinsiyetlendirilmiş ve işlevi daraltılmış varyantı olarak kaydetmek gerekir [2].",
+    "summary": "6 Ocak gecesi ahır karanlığa gömülür. Çamlıca’da Bocuk karısı ya da cadısının içeri girip yeni doğurmuş inekleri emdiğine, ineğin ardından süt vermez olduğuna inanılır. Bu yüzden ev halkı hayvanlarını gözetir; çatıya kabak tatlısı bırakır. Kabağın kokusunun gece ziyaretçisini uzak tutacağı söylenir.\n\nBocuk’un beyaz, insan biçimli görünümünden ayrı bu kadın biçimli varlık, ahıra dadanan korku olarak anlatılır.",
     "motifs": [
       "cadı",
       "gece baskını",
@@ -72,7 +72,7 @@ export const folkloreData = [
     "region": "marmara-trakya",
     "name": "Hortlak",
     "location": "Gelibolu, Eceabat, Şarköy ve çevresi",
-    "summary": "Gelibolu saha derlemesi, bazı ölülerin hortlak biçiminde tasavvur edildiğini ve özellikle geceleri dolaşarak yaşayanlara zarar verebileceğine inanıldığını kaydeder. Bu, tek bir olay örgüsü halinde anlatılan bir hayalet hikâyesinden çok, ölüm ve mezarlık çevresinde çalışan bir halk inanışıdır. Derlemede hortlak, karakoncoloz ve Çarşamba karısı aynı korku alanında, geceleri dolaşan ve yaşayanlara musallat olabilen ölü ya da kötücül figürler olarak anılır. Varlığın korkutuculuğu, ölünün güvenli biçimde mezarda kalmaması ve gece sınırını ihlal etmesinden doğar. Kayıt, bu düşüncenin eski ölü kültleriyle ve komşu kültürlerle ilişkili olabileceğini ileri sürer; bu tarihsel yorum, saha tanıklığının kendisinden ayrılmalıdır. Gelibolu’daki mezarlara mum yakma ve türbe parmaklıklarına bez bağlama gibi uygulamalar ise hortlak korkusunun karşı kutbunda, ölülerle ilişki kurarak korunma veya şifa arama davranışlarını gösterir. Burada “hortlak” ile “türbe velisi” aynı şey değildir: biri gece dolaşan zarar verici ölü imgesidir, diğeri koruyucu ve kutsal ölüdür. Bu ayrım, varyantları tek bir “hayalet” başlığında eritmemek için önemlidir [3].",
+    "summary": "Gelibolu çevresinde gece çöktüğünde, bazı ölülerin mezarında kalmadığına inanılır. Hortlak olup dolaşan ölünün yaşayanlara zarar verebileceği söylenir. Korku, yabancı bir şeyin gelişinden değil, toprağa verilmiş birinin yeniden geceye çıkma ihtimalinden doğar.\n\nHortlak, mezar sınırını aşmış ölüdür. Gelibolu’nun tekinsiz gecelerinde karakoncoloz ve Çarşamba karısıyla birlikte anılır; mezarın sessizliği, sabaha kadar güven vermez.",
     "motifs": [
       "ölünün geri dönmesi",
       "gece dolaşma",
@@ -135,7 +135,7 @@ export const folkloreData = [
     "region": "marmara-trakya",
     "name": "Çarşamba karısı",
     "location": "Gelibolu ve Çanakkale sahası",
-    "summary": "Gelibolu saha metni, bazı ölülerin veya kötücül gece varlıklarının Çarşamba karısı şeklinde hayal edildiğini, bunların özellikle geceleri dolaştığının varsayıldığını bildirir. Buradaki “Çarşamba karısı” belirli bir kişinin adı değildir; haftanın bir günüyle ilişkilendirilmiş, gece ve ölüm çevresinde çalışan bir korku figürüdür. Kaynakta karakoncoloz ve hortlakla birlikte anılması, anlatıcıların bu adları aynı tekinsiz alan içinde kullandığını gösterir. Bununla birlikte Çarşamba karısını, başka bölgelerde görülen lohusa veya çocuk korkutma anlatılarını kanıt olmadan Gelibolu’ya aktarmamak gerekir. Gelibolu kaydında güvenle söylenebilen çekirdek, geceleri dolaşan, yaşayanlara zarar verebilecek biçimde tasarlanan kadınsı/ölümle ilişkili bir varlık imgesidir. Bu çekirdek, gece dışarı çıkmama, mezarlık ve tekinsiz yerlerden uzak durma gibi davranışları destekleyen bir korku işlevi taşır. Anlatı, bireysel karşılaşma metni olarak değil, toplulukça bilinen bir inanış olarak kaydedilmiştir. Dolayısıyla bir “kahramanın başından geçen olay” değil, korku repertuvarındaki adlandırılmış bir varlık olarak arşivlenmelidir [3].",
+    "summary": "Gelibolu’da geceleri dolaştığı ve yaşayanlara zarar verebildiği söylenen kadınsı, ölümle ilişkili bir varlığa Çarşamba karısı denir. Adı haftanın bir gününü taşır; anlatılarda ise gece ve mezarlık çevresindeki korkuyla birlikte anılır.\n\nKarakoncoloz ve hortlakla aynı tekinsiz gecelerde adı geçer. Hava kararınca, mezarlık yolunda duyulan her ayak sesi onun yaklaşması sanılır.",
     "motifs": [
       "kadınsı kötücül figür",
       "gece dolaşma",
@@ -234,7 +234,7 @@ export const folkloreData = [
     "region": "ege",
     "name": "Andık",
     "location": "Uşak Merkez ve kırsal çevre; makalede özellikle Uşak sahası genelinde çocuk korku anlatıları.",
-    "summary": "Uşak derlemesinde Andık, Anadolu’da başka yerlerde de bilinen demonik bir varlığın yerel görünümüdür. Kaynak aktarımında bu varlık at veya beygir biçiminde düşünülebilir; keçilerin başını koparıp yediği, köpekten korkmadığı ve ateşten çekindiği belirtilen daha geniş motif alanı Uşak anlatısına arka plan sağlar. Uşak’taki kaynak kişiler ise Andık’ın evlerin penceresinden içeri baktığını, yarı insanımsı göründüğünü ve ağzından lağım kokusu geldiğini aktarmıştır. Bu nedenle figür yalnızca mezarlıkta dolaşan bir yaratık değil, evin sınırına yaklaşan, çocuğu gözetleyen ve geceyle ilişkilendirilen bir tehdit olarak kurulmaktadır. Makale, Andık’ın özellikle çocukların akşam tek başına dışarı çıkmasını önlemek için kullanıldığını açıkça belirtir. Anlatının korku üretme mekanizması, görünmeyen tehlikeyi pencere, gece ve kötü koku gibi duyusal işaretlerle somutlaştırır. Kaynakta Andık’ın gerçek bir karşılaşma olarak anlatılıp anlatılmadığı her kişi için ayrıştırılmadığından, kayıt “saha derlemesi” olarak tutulmalıdır; bütün Uşak’a mal edilen tek tip bir inanç gibi okunmamalıdır [1].",
+    "summary": "Uşak’ta akşam olunca çocuklara Andık’ın dışarıda olduğu söylenirdi. Yarı insanımsı varlığın evlerin penceresinden içeri baktığı anlatılır. Onu görmeden önce ağzından geldiği söylenen lağım kokusu duyulur; daha geniş Andık motiflerinde keçilere saldırdığı da aktarılır.\n\nAndık’ın adı, özellikle çocuk tek başına dışarı çıkmasın diye anılır. Karanlıkta cama vuran bakış, evin içini de güvenli olmaktan çıkarır.",
     "motifs": [
       "Gece",
       "pencere",
@@ -462,7 +462,7 @@ export const folkloreData = [
     "region": "ege",
     "name": "Sarıklı Sultan / Uzun Sultan",
     "location": "Uşak Merkez’e bağlı Bağbaşı köyü; köylülerin “Erenler” dediği ormanlık alan.",
-    "summary": "Sarıklı Sultan veya Uzun Sultan, yalnızca Uşak Merkez’e bağlı Bağbaşı köyünde kaydedilen bir orman varlığıdır. Uzun boylu, elinde uzun sopa taşıyan, başında kırmızı fes bulunan genç kız silüetli bir figür olarak anlatılır. Köylülerin “Erenler” dediği ormanlık alanda yaşar ve özellikle sahipsiz çocukları kaçırdığına inanılır. Alanın gündelik kullanımı da anlatıyla çevrelenmiştir: buraya köylü kadınların girmesine izin verildiği, Hıdırellez zamanında yemek götürmenin ritüel haline geldiği belirtilir. Böylece Sarıklı Sultan, salt bir korku kahramanı değil, ormanlık alanı kutsal ve dokunulmaz kılan bir sınır işaretidir. Makale, insanların bu alandan bir dal bile almadığını ve anlatının yaşlı ağaçların korunmasına katkı verdiğini yorumlar. Bu ekolojik işlev araştırmacının saha değerlendirmesidir; yerel anlatının kendisi için kesin tarihsel koruma amacı uydurulmamalıdır. Figürün “sultan” ve “erenler” adları, kutsallık ve korkuyu aynı mekânda birleştirir. Kaynak kişilerden gelen kayıt doğrudan yer bilgisi taşıdığı için güçlüdür; ancak tek köydeki varyantı bütün Ege ormanlarına yaymak mümkün değildir [1].",
+    "summary": "Bağbaşı’nda, köylülerin Erenler dediği ormanda Uzun Sultan dolaşır: uzun boylu, elinde uzun bir sopa, başında kırmızı fes olan genç kız silüeti. Sahipsiz çocukları kaçırdığı anlatılır; bu yüzden orman, tek başına girilecek bir yer sayılmaz.\n\nBurası aynı zamanda dokunulmaz bir alandır. Köylü kadınlar girebilir, Hıdırellez’de yemek götürür; ağaçlardan bir dal bile alınmaz. Uzun Sultan’ın adı, ormanın kutsallığıyla korkusunu aynı yerde tutar.",
     "motifs": [
       "Orman",
       "uzun boy",
@@ -599,9 +599,9 @@ export const folkloreData = [
   {
     "id": "ege-cingene-bohcaci",
     "region": "ege",
-    "name": "Çingene / Bohçacı",
+    "name": "Bohçacı",
     "location": "Uşak sahası; makale belirli kaynak kodlarını verir, ancak tek bir yerleşimle sınırlamaz.",
-    "summary": "Uşak sahasında çocukları tek başına dışarı çıkmaktan alıkoyan anlatılarda “çingene” veya “bohçacı” diye anılan göçer toplulukların kaçırıcı olarak kurulduğu kaydedilmiştir. Makale, bu figürün doğaüstü varlık başlığında değil, toplumsal ve kültürel farklılıktan korku üreten “öteki” başlığında incelendiğini açıkça belirtir. Anlatılarda çocuk dışarı çıkarsa bu kişiler tarafından kaçırılabileceği söylenir. Karahallı derlemelerinde 1980’lerin başında yaşandığı aktarılan çocuk kaçırma olaylarından sonra benzer anlatıların arttığı bilgisi de verilir; bu, korku repertuvarının gerçek toplumsal kaygılar ve söylentilerle beslendiğini düşündürür. Bununla birlikte bu anlatılar, hedef alınan toplulukların gerçekten çocuk kaçırdığına dair kanıt değildir. Proje bakımından kayıt, bir korku kahramanının toplumsal damgalama yoluyla nasıl üretildiğini göstermek için önemlidir; “olay raporu” gibi kullanılmamalıdır. Makale, çocuk korku anlatılarının “çocuğu tehlikeden koruma” işlevi yanında “biz” bilinci kurabildiğini söyler. Bu nedenle kayıt hem saha verisi hem etik açıdan dikkat gerektiren bir ötekileştirme örneğidir. Yerel anlatının varlığı yüksek, anlatıdaki suçlamanın gerçekliği kanıtsızdır [1].",
+    "summary": "Uşak’ta akşam tek başına dışarı çıkan çocuğun karşısına bohçacı çıkabilir derler. Söylenceye göre bohçacı çocuğu yanına alıp götürür; bu yüzden sokak kararınca çocuklar kapının ardında tutulur.\n\nKaranlıkta bir bohça silueti belirince evlerin kapıları kapanır, çocukların adı içeriden çağrılır. Bu anlatı, geceyi yabancıya ve kaçırılma korkusuna bağlayan bir çocuk korkutma söylencesidir.",
     "motifs": [
       "Kaçırılma",
       "yabancı/göçer",
@@ -731,9 +731,9 @@ export const folkloreData = [
   {
     "id": "akdeniz-cukurova-da-igneyle-yakalanan-alkarisi-ve-yedi-yillik-hizmet",
     "region": "akdeniz",
-    "name": "Çukurova’da iğneyle yakalanan alkarısı ve yedi yıllık hizmet",
+    "name": "Alkarısı",
     "location": "Çukurova; anlatının Adana-Kadirli çevresiyle ilişkili derleme zinciri.",
-    "summary": "Bu varyantta yeni doğum yapmış bir kadının kocası, odaya giren alkarısını görür. Varlık lohusanın ciğerini çıkarmaya çalışırken erkek bir iğne bulur ve iğneyi yaratığın göğsüne saplar. İğneyle birlikte alkarısı insan görünümünde tutulur; iğneyi kendisi çıkaramadığı için kendi topluluğuna dönemeyeceğini söyleyerek adama yalvarır. Ev halkı onu serbest bırakmak yerine ev işlerinde çalıştırır. Çok hızlı iş görür ve ailenin bereketinin arttığına inanılır. Bir gün ekmek yaparken su getirmek için kuyu başına gider. Orada oynayan bir çocuğa, göğsündeki iğneyi çıkarması için yalvarır. Çocuk iğneyi çekince alkarısı serbest kalır ve suya atlamadan önce aileye bir beddua/kehanet yöneltir: Evde su bulunmaması, paranın sayısının bilinmemesi ve yaz-kış odun ile ekmeğin eksik olmaması. Suya atladığında suyun üstü kanla kaplanır. Böylece saldırgan varlık, geçici olarak evin bereketini artıran fakat özgürlüğüne kavuştuğunda aile düzenini lanetleyen ikircikli bir figüre dönüşür. Çukurova anlatısı, başka bölgelerdeki benzer “iğneyle yakalama” efsanelerinden ayrılan yerel bir kuyu, çocuk ve kanlı su sahnesi içerir [2].",
+    "summary": "Yeni doğum yapmış kadının odasına giren alkarısı, lohusanın ciğerini sökmeye uzanır. Kocası onu görüp göğsüne bir iğne saplar. İğneyle insan görünümünde tutulan varlık kaçamaz; kendi topluluğuna dönemeyeceğini söyleyip yalvarır. Aile onu salıvermez, yedi yıl boyunca ev işlerinde çalıştırır. Dokunduğu iş bereketlenir.\n\nBir gün kuyu başında oynayan çocuğa iğneyi çıkarttırır. İğne kurtulunca alkarısı suya atlar; kuyunun yüzü kanla kaplanır. Ardından ev halkına su, para, odun ve ekmek üzerine sözler bırakır. Bu anlatıda korku, yakalanan varlığın bile evden eksilmeyen tehdidinde sürer.",
     "motifs": [
       "Lohusanın iç organına saldırı",
       "görünmez varlığı yakalama",
@@ -766,9 +766,9 @@ export const folkloreData = [
   {
     "id": "akdeniz-cukurova-alkusu-kusbogmasi-suya-boncuk-atan-kus",
     "region": "akdeniz",
-    "name": "Çukurova alkuşu / kuşboğması: suya boncuk atan kuş",
+    "name": "Alkuşu",
     "location": "Çukurova.",
-    "summary": "Alkarısının kuş biçimindeki varyantı “alkuşu” veya “kuşboğması” adıyla anlatılır. Bu varlık lohusanın bulunduğu odaya uçarak girer ve bebeğin üzerine basıp onu öldürmeye çalışır. Anlatının kritik eylemi, açık bırakılmış bir su kabına boncuk atmasıdır. Boncuk suya düştüğünde çevreye bir ışık saçılır; kuş, bu ışıktan yararlanarak bebeğe zarar verir. Çukurova derlemesinde olay daha somut bir karşılaşmaya dönüşür: Alkuşu lohusanın odasına girip su kabına boncuk atınca odadaki erkek boncuğu hemen alır. Boncuk alınır alınmaz kuş görünüşünü kaybeder ve kadın biçiminde görünerek adama yalvarır. Adam, boncuğu ancak ailesine ve sülalesine bir daha dokunmaması şartıyla geri verir. Böylece korku, kuşun fiziksel saldırısından çok, onun su ve ışık üzerinden eve girebilmesinde yoğunlaşır. Varyantın Çukurova’ya özgü görünen tarafı, boncuğu ele geçiren kişinin pazarlık gücüdür; diğer bölgelerde su kabı tedbiri bulunsa da aynı olay dizisinin bulunmadığı özellikle belirtilir [2].",
+    "summary": "Alkuşu, lohusanın odasına kuş biçiminde girer ve bebeğe saldırır. Anlatının korkunç işareti, açık bırakılmış su kabına attığı boncuktur: boncuk suya düşer, ışık saçar ve kuş bu ışığın altında bebeğe yaklaşır.\n\nÇukurova anlatısında odadaki erkek boncuğu kaptığı anda kuş kadın görünümüne dönüşür ve yalvarır. Adam, ailesine bir daha dokunmaması şartıyla boncuğu geri verir. Kuşun eve girişi su kabıyla başlar; onu durduran da yine sudan alınan o küçük boncuk olur.",
     "motifs": [
       "Doğum odasına gece girişi",
       "kuş biçimli demon",
@@ -800,9 +800,9 @@ export const folkloreData = [
   {
     "id": "akdeniz-cukurova-kirk-basmasi-erkek-tanigin-kisisel-gece-deneyimi",
     "region": "akdeniz",
-    "name": "Çukurova kırk basması: erkek tanığın kişisel gece deneyimi",
+    "name": "Kırk Basması",
     "location": "Çukurova; kaynak kişinin yaşadığı yer metinde Çukurova olarak verilir.",
-    "summary": "Çukurova’daki erkek albasması/kırk basması varyantı, lohusa anlatılarından farklı olarak birinci tekil şahıs deneyimi şeklinde kaydedilmiştir. Anlatıya göre erkek, siyah bir kıyafet veya şalvarını yastığının altına koyarak uyur. Gece büyük bir ağırlık hisseder ve gözlerini açtığında yanında kısa boylu kırk adam görür. Bu figürler onu götürmek için kolundan ve bacağından çeker; bazıları üzerine çıkarak boğmaya çalışır. Anlatıcı, akrabalarını gördüğünü fakat onların yardım etmediğini söyler. Dua okuyunca kısa süreliğine kendine gelir ve gerçekten yatağın dışına çekilmiş olduğunu fark eder. Gözlerini kapatınca aynı kırk adamları yeniden görür. Yatağını başka odaya taşır, fakat figürler arkasından gelir. Sabah oluncaya kadar süren olaydan sonra annesi, şalvarı yastığın altına koyduğu için “kırk basması” yaşadığını söyler. Figürlerin ayağını ters yöne büktüğünü ve bir hafta aksayarak yürüdüğünü de ekler. Bu metin, anlatıcının yaşadığına inandığı olağanüstü deneyim, uyku ile uyanıklık arasındaki eşik ve aile içi açıklama zinciri nedeniyle memorat ölçütüne en çok yaklaşan Akdeniz kaydıdır [2].",
+    "summary": "Anlatıcı, siyah şalvarını yastığının altına koyup uyur. Gece göğsüne bir ağırlık çöker. Gözlerini açtığında çevresinde kırk kısa boylu adam görür; kollarından ve bacaklarından çekip onu götürmeye çalışırlar. Bazıları üzerine çıkar, boğazına basar. Akrabalarını görür ama hiçbiri yardım etmez.\n\nDua okuyunca bir an kendine gelir; yataktan çekilmiş olduğunu fark eder. Başka odaya taşınsa da kırk adam peşini bırakmaz. Sabah annesi, şalvarın kırk basmasına yol açtığını söyler. Anlatıcı, ayağının ters çevrildiğini ve bir hafta aksadığını da aktarır. Gece boyunca yatak, uyanıkla uyuyan arasındaki bir tuzağa dönüşür.",
     "motifs": [
       "Uyku felci/ağırlık",
       "kırk küçük erkek",
@@ -964,7 +964,7 @@ export const folkloreData = [
     "region": "ic-anadolu",
     "name": "At binen cin",
     "location": "[1]’de Doğu Anadolu/Caferi Türkleriyle karşılaştırmalı olarak verilir; İç Anadolu kaydı Kolukısa varyantıdır. Bu nedenle İç Anadolu’ya özgü bağımsız bir saha yeri ileri sürülmemelidir.",
-    "summary": "Bu varyantta gece ahırdaki atlara görünmeyen bir varlık biner. Hayvanlar sabah terli, yorgun ve bazen yeleleri örülmüş halde bulunur. İnsanlar, atların gece kendiliğinden dolaşmadığına, cin tarafından kullanıldığına inanır. Varlığı yakalamak için atın yelesine veya sırtına zift/katran sürülür. Cin ata bindiğinde yapışır ve yakalanır. Bir başka anlatım katmanında yakalanan varlığın yakasına iğne takılarak insanlara hizmet etmeye zorlandığı, fakat ekmek verdiği bir çocuğu kandırıp iğneyi çıkardığı ve kaçtığı söylenir. Bu son bölüm Kolukısa metninin içinde gerçekleşen olay değildir; makalenin karşılaştırmalı kaynak malzemesi olarak verdiği ayrı bir varyanttır.\n\nKolukısa’daki “yaban adamları” anlatısı bu şemayı yerelleştirir: zift/katran atların üzerine sürülür, varlıklar köye kadar taşınır, fakat iğneyle esir edilmez. Ayrıca yakalananların teşekkür amacıyla bal göndermesi, karşılaşmayı düşmanca bir kovalamacadan karşılıklı tanıma ve bereket ilişkisine çevirir. İki varyantın ortak korku çekirdeği, geceleri insan denetimi dışında kullanılan atlar ve ahırın görünmeyen istilasıdır. Ayrı kayıt tutulmasının nedeni, birinin Kolukısa’dan kaynak kişili saha metni, diğerinin ise karşılaştırmalı motif özeti olmasıdır [1].",
+    "summary": "Sabah ahıra girenler atları ter içinde, bitkin, yeleleri örülmüş bulur. Gece görünmeyen bir varlığın atlara bindiğine inanılır. Onu yakalamak için atın yelesine ya da sırtına katran sürülür; cin ata binince yapışıp kalır.\n\nBaşka bir anlatıda yakalanan varlığın yakasına iğne takılır ve evde hizmet etmeye zorlanır. Bir çocuğa ekmek verdikten sonra çocuk iğneyi çıkarır; cin kaçar. Geceleri ahırda atların soluğu duyulur, sabah yeleler yeniden örülü bulunur.",
     "motifs": [
       "gece atlara binme",
       "terli ve yorgun at",
@@ -1025,7 +1025,7 @@ export const folkloreData = [
     "region": "ic-anadolu",
     "name": "Şahmeran",
     "location": "Konya, Kadınhanı, Kolukısa köyü; anlatı derlemesi.",
-    "summary": "Amansız bir hastalığa yakalanan bir köylü, iyileşme umudunu kesip ıssız bir dağın başına çıkar ve ölümü bekler. Bu sırada yanına yılanların başı olarak tanıtılan Şahmeran gelir. Şahmeran kayanın üzerine bir sıvı kusar. Hemen ardından sarı bir inek hastanın yanına sokulur ve Şahmeran’ın bıraktığı sıvının üzerine süt akıtır. Hasta bu karışımı içer; iki gün içinde iyileşir. Başkaları nasıl iyileştiğini sorunca, “Şahmeran’ın ödünü nereden alayım, sarı ineğin sütünü” cevabını verir. Böylece şifa, tek başına yılan varlığından değil, yılanın sıvısı ile ineğin sütünün birleşmesinden doğar.\n\nKorku motifleri ıssız dağ, ölüm beklentisi, sürüngenlerin başı ve insan dışı varlıkla karşılaşmadır. Buna karşın Şahmeran burada saldırgan değil, ölüm sınırındaki kişiye yardım eden ambivalan bir varlıktır. Süt, yerel halk hekimliği ve panzehir işlevi kazanır; sarı inek de pasif hayvan olmaktan çıkıp kurtarıcı aracıya dönüşür. Makale, Şahmeran’ın farklı Anadolu anlatılarında değişen bir mitik figür olduğunu, Kolukısa varyantında sarı inek ve süt motifiyle yerelleştiğini vurgular. Bu kayıt korku kahramanı olarak değil, korkutucu yılan-varlığın şifacı varyantı olarak etiketlenmelidir [1].",
+    "summary": "Amansız hastalığa yakalanan bir köylü, iyileşme umudunu kesip ıssız dağa çıkar; ölümü beklerken karşısına yılanların başı Şahmeran çıkar. Şahmeran bir kayanın üzerine sıvı bırakır. Ardından sarı bir inek gelir, o sıvının üzerine süt akıtır. Hasta karışımı içer ve iki gün içinde iyileşir.\n\nKolukısa anlatısında yılanların başı korkutucu bir eşikten belirir ama saldırmaz; ölüm bekleyen kişiye şifa verir. Kurtuluş, Şahmeran’ın sıvısıyla sarı ineğin sütünün birleşmesinden doğar.",
     "motifs": [
       "ıssız dağ",
       "ölüm beklentisi",
@@ -1147,7 +1147,7 @@ export const folkloreData = [
     "region": "ic-anadolu",
     "name": "Alkarısı, albastı",
     "location": "Anadolu’nun çeşitli bölgeleri; bu taramada İç Anadolu’ya özgü doğrudan bir köy/ilçe varyantı doğrulanmadı.",
-    "summary": "Popüler söyleşide alkarısının lohusa kadınlara musallat olduğu, ciğerlerini yediğine inanıldığı ve bu yüzden yeni doğum yapmış kadınların yalnız bırakılmadığı aktarılır. Bir savunma motifi olarak yakasına iğne veya çuvaldız batırılırsa alkarısının kişiye köle olacağı söylenir. Korku çekirdeği, doğum sonrası savunmasız beden, gece yalnızlığı, nefes/organ saldırısı ve ev içi eşiklerin korunmasıdır. Bu motif tıbbi olarak lohusalık hummasıyla ilişkilendirilmiş olsa da halk anlatısındaki doğaüstü açıklama ile biyomedikal açıklama birbirine eşitlenmemelidir.\n\nİç Anadolu projesi bakımından kayıt iki nedenle sınırlıdır. Birincisi, alkarısı Anadolu çapında yaygın bir figürdür; yalnızca genel varlığı İç Anadolu’ya özgü kılmaz. İkincisi, burada kullanılan metin, belirli bir İç Anadolu anlatıcısından alınmış saha kaydı değil, halkbilimci görüşlerinin popüler aktarımıdır. Dolayısıyla bu madde, bölgeye ait doğrulanmış varyant değil, İç Anadolu’da aranması gereken karşılaştırmalı motif olarak tutulmalıdır. Yerel teyit için doğum geçiş dönemleri, albastı adları, lohusa koruma uygulamaları ve doğrudan anlatıcı kayıtları ayrıca taranmalıdır [3].",
+    "summary": "Anadolu’nun farklı yerlerinde lohusanın yalnız bırakılmaması gerektiği söylenir. Alkarısı gece yeni doğum yapmış kadına yaklaşır, ciğerini almaya çalışır derler. Doğum odası böylece hem bebeğin hem annenin korunması gereken eşiğe dönüşür.\n\nBir korunma anlatısında varlığın yakasına iğne ya da çuvaldız batırılırsa kişiye tutsak olacağına inanılır. Gece kapının dışında bir gölge beklerken, iğne lohusanın yakasında nöbet tutar.",
     "motifs": [
       "lohusa ve bebek tehdidi",
       "ciğer yeme",
@@ -1177,9 +1177,9 @@ export const folkloreData = [
   {
     "id": "karadeniz-rize-cazi-cazikarisi-lohusa-ve-yeni-dogan-cevresindeki-saldirgan-disi-varlik",
     "region": "karadeniz",
-    "name": "Rize cazi / cazikarısı: lohusa ve yeni doğan çevresindeki saldırgan dişi varlık",
+    "name": "Cazu Karısı",
     "location": "Rize yöresi.",
-    "summary": "Rize yöresinde Türk dünyasında farklı adlarla bilinen alkarısı tipinin yerel karşılığı olarak “cazi” veya “cazikarısı” adı öne çıkar. Anlatı çekirdeğinde doğum sonrası dönem vardır: alkarısının başka yörelerde lohusaya, bebeğe, ata veya kısrağa musallat olduğu düşünülürken Rize söyleyişinde bu korku figürü cazi adıyla yerelleşir. Cazi, dışarıdan gelen, kimliği olağan insanla doğaüstü saldırgan arasında kurulan dişi bir tehdit olarak düşünülür; bu yüzden anlatının korku etkisi yalnız görünüşten değil, doğum evinin savunmasız ve kapalı bir eşik mekânı oluşundan doğar. Çalışma, cazi ile alkarısını benzerlik ve ayrılıkları üzerinden karşılaştırır; cazi adının Rize anlatılarına yerleşmesini yerel adlandırma ve kültürel dönüşüm bağlamında değerlendirir. Bu kayıt tek bir “ünlü hikâye” değil, doğum sonrası korku repertuarının Rize varyantıdır. Memorat açısından, anlatıcı bunu yaşanmış/duyulmuş bir karşılaşma olarak kuruyorsa bireysel deneyim katmanı kazanır; makalenin kanıtladığı asıl husus ise Rize’de cazi adlandırmasının ve doğum çevresindeki tehdit işlevinin akademik olarak belgelenmiş olmasıdır.",
+    "summary": "Rize yöresinde doğum sonrasının korkusuna “cazi” ya da “cazikarısı” adı verilir. Lohusa ve yeni doğanın çevresinde dolaşan bu dişi saldırgan varlık, başka yerlerde alkarısı diye bilinen korku ailesinin Rize’deki adıdır.\n\nDoğum evinin eşiği gece boyunca korunur. Anneyle bebeğin uyuduğu odada en küçük gölge bile cazi’nin geri döndüğü düşüncesini uyandırır.",
     "motifs": [
       "lohusa ve yeni doğan",
       "dişi saldırgan varlık",
@@ -1298,9 +1298,9 @@ export const folkloreData = [
   {
     "id": "karadeniz-artvin-varyanti-cadi-oburun-insan-ve-hayvan-yavrusuna-musallat-olmasi",
     "region": "karadeniz",
-    "name": "Artvin varyantı: cadı/oburun insan ve hayvan yavrusuna musallat olması",
+    "name": "Obur",
     "location": "Artvin yöresi.",
-    "summary": "Artvin, Doğu Karadeniz’deki cadı/obur inancının araştırmacı tarafından karşılaştırmaya alınan dördüncü coğrafi alanıdır. Anlatı çekirdeğinde, doğum sonrasında savunmasız kalan insan yavrusu ile hayvan yavrusunu hedefleyen dişi ve habis bir varlık bulunur. “Cadı”, “cazu/cazi” ve “obur” adları bölgesel söyleyiş farklılıklarıyla aynı korku ailesine bağlanabilir; fakat bunların her birini tek ve değişmez bir yaratık gibi kabul etmek doğru değildir. Artvin varyantında güvenilir biçimde kaydedilen motif, varlığın yeni doğana musallat olması ve ölüm/hastalık ihtimali yaratmasıdır. Çalışmanın ana soruları varlığın görünüşü veya kimliği, tanınma yolları, geldiği/yaşadığı yer, saldırı biçimi, korunma ve cadılık yeteneğini sona erdirme pratikleridir. Bu nedenle korku kahramanı yalnızca “cadı” değil, onu teşhis etmeye çalışan aile ve doğum mekânını koruma çabasıyla birlikte düşünülmelidir. Açık metin, Artvin’e ait her bir anlatıyı tam olay örgüsü halinde vermediği için burada bıçak, demir, dua veya belirli ritüeller gibi ayrıntılar Artvin’e özgüymüş gibi eklenmemiştir. Kayıt, Artvin’deki yerel malzemenin akademik bir karşılaştırma içinde bulunduğunu gösterir; bireysel yaşantı niteliği ancak özgül anlatıcı metniyle ayrıca doğrulanabilir.",
+    "summary": "Artvin yöresindeki obur anlatısında tehlike, doğumdan sonra savunmasız kalan insan yavrusuna ve hayvan yavrusuna yönelir. Varlığın musallat olması hastalık ve ölüm ihtimalini getirir; evdeki korku, kimin ya da neyin geldiğini tanıma çabasına dönüşür.\n\nCadı ya da obur adıyla anılan bu tehdit, doğumdan sonraki sessizliğe sızar. Beşiğin ve ahırın başında nöbet tutulur; çünkü tehlike yalnızca evin içindeki bebeğe değil, yeni doğmuş hayvanlara da uzanır.",
     "motifs": [
       "doğum sonrası dönem",
       "insan ve hayvan yavrusu",
@@ -1424,9 +1424,9 @@ export const folkloreData = [
   {
     "id": "karadeniz-congolos-goncolos-karakoncolos-belgelenen-ad-sinirli-karadeniz-ayrintisi",
     "region": "karadeniz",
-    "name": "Congolos / goncolos / karakoncolos: belgelenen ad, sınırlı Karadeniz ayrıntısı",
+    "name": "Karakoncolos",
     "location": "Doğu Karadeniz’in genel anlatı repertuarı; ilçe düzeyi bu kaynaklarda kesinleştirilmemiştir.",
-    "summary": "“Congolos/goncolos” adı Doğu Karadeniz doğaüstü varlıklar bağlamında akademik metinlerde anılır. Ancak erişilen kaynaklar, bu dosya için Karadeniz’in belirli bir köyünden alınmış, anlatıcısı ve tarihçesi açık bir congolos memoratını tam metin halinde doğrulamamıştır. Bu yüzden popüler kültürde sık tekrarlanan siyah tüylü, çocuk boyunda, kış gecelerinde insan kovalayan veya belirli bir yiyecekle kandırılan ayrıntılar burada Karadeniz saha verisi olarak yazılmamıştır. Güvenle söylenebilecek sınırlı husus, congolosun Türk halk inanışlarındaki kötü veya korkutucu varlıklar listesinde yer aldığı ve Doğu Karadeniz doğum sonrası/cadılık çalışmasının girişinde cadı, obur, cin, şeytan, dev ve gulyabaniyle birlikte anıldığıdır. Bu, adın folklorik dolaşımını gösterir; tek başına yerel varyantı kanıtlamaz. Proje açısından kayıt “iz sürülecek düşük güvenli aday” olarak korunmalıdır. Ordu, Trabzon veya Rize’de özgül congolos anlatısı kullanılacaksa ayrıca saha derlemesi, tez ya da kitap sayfası bulunmalı; internet yazıları ve video anlatıları doğrudan kaynak yerine konulmamalıdır.",
+    "summary": "Doğu Karadeniz’in korkutucu varlıkları arasında congolos, goncolos ve karakoncolos adları anılır. Adlar yöreden yöreye değişse de gecenin karanlığında dolaşan kötücül varlık korkusuna bağlanır.\n\nKaranlıkta bir adın yankısı kalır: congolos. Onu görenin ne gördüğü anlatıdan anlatıya değişir; gecenin içinde adı, kendisinden önce gelir.",
     "motifs": [
       "kış gecesi korku varlığı",
       "congolos adı",
@@ -1622,9 +1622,9 @@ export const folkloreData = [
   {
     "id": "dogu-anadolu-kara-kura-erzurum-erzincan-da-lohusanin-cigerini-goturen-varlik",
     "region": "dogu-anadolu",
-    "name": "Kara-kura: Erzurum–Erzincan’da lohusanın ciğerini götüren varlık",
+    "name": "Kara-Kura",
     "location": "Erzurum ve Erzincan yöresi.",
-    "summary": "Kara-kura, Erzurum ve Erzincan çevresinde albasmasına benzer biçimde lohusalara musallat olan bir tabiatüstü güç olarak kaydedilir. En belirgin eylemi, lohusayı korkutmak ve ciğerini söküp götürmektir. Böylece kara-kura, doğum sonrası bedensel kırılganlığın demonik bir açıklaması haline gelir. Aynı adın Konya çevresindeki başka biçiminde kedi büyüklüğünde, keçiye benzeyen, insanın üzerine çöken ve onu boğmaya çalışan bir yaratık olarak anlatılması, Doğu Anadolu kaydının bu genel repertuar içindeki özel yönünü ortaya koyar. Erzurum–Erzincan varyantında kaynak, özellikle lohusalık ve ciğerin alınması üzerinde durur; Konya varyantındaki güneşten korkma, yemin ettirilme veya köleleştirilme ayrıntıları bu bölge kaydına taşınmamalıdır. Kara-kura adı, “karabasan” ve “ağırlık” deneyimleriyle komşu bir korku alanında bulunur, fakat her uyku felci anlatısı kara-kura olarak sınıflandırılamaz. Bu kayıt, alkarısına benzeyen ama ayrı adla yaşayan bir yerel demonolojik varlığı gösterir. Korku, gecedeki belirsiz saldırıdan çok, doğum yapan bedenin iç organının çalınması ve geri getirilememesi ihtimalinde yoğunlaşır.",
+    "summary": "Erzurum ve Erzincan çevresinde lohusa yatağını kara-kura korkusu sarar. Albasmasına benzer bu varlığın kadına musallat olup ciğerini sökerek götürdüğü anlatılır. Doğumdan sonra savunmasız kalan beden, gecenin görünmeyen saldırısına açık sayılır.\n\nKorku, kadının uykusunda başlar: nefesi daralır, yatağın çevresi kararır. Sabah olduğunda ciğerini götüren şeyin izi yoktur; yalnızca kara-kura adı kalır.",
     "motifs": [
       "lohusa",
       "ciğer sökme",
@@ -1653,9 +1653,9 @@ export const folkloreData = [
   {
     "id": "dogu-anadolu-kamos-harput-ta-uyuyanin-uzerine-coken-gece-varligi",
     "region": "dogu-anadolu",
-    "name": "Kamos: Harput’ta uyuyanın üzerine çöken gece varlığı",
+    "name": "Kamos",
     "location": "Harput çevresi, Elazığ.",
-    "summary": "Kamos, Harput civarında tek başına uyuyan insanların üzerine bütün ağırlığıyla çöken kötü bir yaratık olarak anlatılır. Baskı, kişinin çarpılmasına veya ölmesine kadar varabilir. Gece dolaşan Kamos bazen iri yarı, bazen cüce görünüşlüdür ve başında daima bir börk taşır. Anlatının dikkat çekici ayrıntısı, mağdurun yalnızca korkması değil, kanının çekildiğini ve damarlarının kuruduğunu sanmasıdır. Bu bedensel duyum, karabasan veya uyku felci deneyimini kişileştiren güçlü bir memorat çerçevesi oluşturur. Kamos bazen kara kedi şeklinde görülür. Eğer biri onun börkünü ele geçirebilirse, elinde börk büyüklüğünde altın kalacağına inanılır. Böylece Kamos yalnızca zarar veren bir gece faili değildir; yakalanabilir ve maddi ödüle dönüşebilir bir varlık olarak da düşünülür. Ancak anlatının ana korkusu, yalnız uyuma, göğüste ağırlık, hareket edememe ve ölüm ihtimalidir. “Kamos” sözcüğünün “kabus”la anlam yakınlığı akademik kaynakta dikkat çekici bulunur; bu, anlatının psikofizyolojik deneyimle temasını gösterir, fakat varlığı yalnızca tıbbi bir açıklamaya indirgemez.",
+    "summary": "Harput’ta tek başına uyuyan kişinin üzerine Kamos’un çöktüğü anlatılır. Uyuyan kıpırdayamaz; göğsündeki baskıyla kanının çekildiğini, damarlarının kuruduğunu sanır. Kamos bazen iri yarı, bazen cüce görünür; başındaki börk onu ele verir. Kimi anlatıda kara kedi biçiminde belirir.\n\nBörkünü ele geçirenin elinde börk büyüklüğünde altın kalacağına inanılır. Ama gece baskınının ortasında onu yakalamak kolay değildir: Kamos insanı kendi yatağında, gözleri açıkken bile hareketsiz bırakır.",
     "motifs": [
       "uyku baskını",
       "göğüste ağırlık",
@@ -1686,9 +1686,9 @@ export const folkloreData = [
   {
     "id": "dogu-anadolu-agirlik-karabasan-bingol-de-olaganustu-varlik-ve-uyku-korkusu",
     "region": "dogu-anadolu",
-    "name": "Ağırlık / Karabasan: Bingöl’de olağanüstü varlık ve uyku korkusu",
+    "name": "Karabasan",
     "location": "Bingöl ve Doğu Anadolu’daki halk inancı çevresi.",
-    "summary": "Ağırlık, derin uykudaki kişinin üzerine çöken, onu bastıran ve uyanmasını engelleyen kötü tabiatüstü varlık olarak tanımlanır. Deneyimi yaşayan kişi, uyuduğu yeri ayrıntılarıyla gördüğünü, bağırmak istediği halde sesinin çıkmadığını ve üzerinde güçlü biriyle mücadele ettiğini anlatır. Bu anlatı, bir varlık portresinden çok yaşanan beden duyumlarının sözlü kültür içinde fail kazanmasıdır. Karabasan aynı sıkıntıyı yaşatan yakın bir adlandırmadır; bazı yörelerde canlı bir varlık, bazı yerlerde ise korkunç rüya sayılır. Bingöl makalesi, olağanüstü varlıklar arasında cadı, alkarısı ve karabasanı birlikte anarak, bölgedeki inanç repertuarının doğum, ölüm, hastalık ve uyku deneyimlerini aynı kültürel açıklama alanında topladığını gösterir. Ağırlık anlatısında korku, varlığın yüzünden veya bedeninden değil, kişinin kendi yatağında hareket ve ses yetisini kaybetmesinden doğar. Bu kayıt, modern okurun uyku felci diye tanımlayabileceği deneyimin halk anlatısı içinde “üzerine çöken” bir faille açıklanmasına örnektir. Fakat kaynağın sınırları korunmalıdır: her Bingöl uyku felci deneyimi otomatik olarak karabasan memoratı değildir; kaynak, yörede böyle bir inanış ve anlatım kalıbı bulunduğunu gösterir.",
+    "summary": "Uyuyan kişi odasını gördüğünü sanır ama kıpırdayamaz. Üzerinde biri varmış gibi bastırılır; bağırmak ister, sesi çıkmaz. Bingöl’de bu ağırlığı çöken kötü varlığa “Ağırlık” denir; benzer deneyim “Karabasan” adıyla da anlatılır.\n\nGözler açıktır, oda yerli yerindedir; yalnızca beden artık sahibinin sözünü dinlemez. Göğse çöken baskı büyür, ses boğazda kalır. Sabah olunca yatak boş görünür, ama geceki ağırlık hâlâ insanın üzerindedir.",
     "motifs": [
       "uykuda baskı",
       "ses çıkaramama",
@@ -1987,9 +1987,9 @@ export const folkloreData = [
   {
     "id": "guneydogu-anadolu-atin-yelesini-oren-hacire-adli-disi-cin",
     "region": "guneydogu-anadolu",
-    "name": "Atın yelesini ören Hacire adlı dişi cin",
+    "name": "Hacire",
     "location": "Mardin sahası; evin altındaki ahır, Urfa ile de ilişkilendirilen benzerler.",
-    "summary": "**Ad/varlık:** Dişi cin; anlatıda Hacire adıyla anılır.\n\nEski evlerin altında ahır bulunan bir ailede boz renkli, kırmızı yeleli bir at vardır. Hayvanın kuyruğu ve yelesi sık sık örülmüş bulunur; at hırçınlaşıp tepinince aile cinlerin geldiğini anlar. Bir gün yaşlı bir aile erkeği ahırda genç bir kadının atın kuyruğunu ördüğünü görür. Bu kadının cin olduğu düşünülür. Söylentiye göre cinin bedenine metal bir iğne batırılırsa cin insanın kölesi olur. Adam iğneyi batırır ve kadın yıllarca evde yaşar; tandırda ekmek pişirir, evi temizler, hayvanlara bakar ve eli değen her şeyi bereketlendirir. Ona Hacire adı verilir; cin olduğunu bilenler bilir, diğerleri onu sıradan insan sanır. Bir gün aile mercimek yolmaya giderken Hacire evde kalır. Eli hamurlu olduğu için ineği çıkaramayacağını söyleyip gelen çobandan iğneyi çıkarmasını ister. İğne çıkar çıkmaz kadın kaybolur. Bu varyantta korku, cinin saldırısından çok insanın onu zorla çalıştırması ve metal tılsımın iki dünyayı geçici biçimde bağlaması üzerinden şekillenir. [1]",
+    "summary": "Eski evin altındaki ahırda boz atın kuyruğu ve kırmızı yelesi yine örülmüş bulunur. Aile, cinlerin geldiğini düşünür. Bir gece yaşlı bir adam, atın kuyruğunu ören genç kadını görür ve göğsüne metal bir iğne batırır. Kadın kaçamaz; yıllarca evde yaşar, tandırda ekmek yapar, evi temizler, hayvanlara bakar. Dokunduğu her şeyin bereketlendiği söylenir. Ona Hacire adını verirler.\n\nBir gün çobandan iğneyi çıkarmasını ister. İğne çıkar çıkmaz Hacire kaybolur.",
     "motifs": [
       "At yelesi örme",
       "ahır",
@@ -2054,9 +2054,9 @@ export const folkloreData = [
   {
     "id": "guneydogu-anadolu-ganim-hamile-kadinlara-ve-insanlara-dadanan-disi-varlik",
     "region": "guneydogu-anadolu",
-    "name": "Ğanim: hamile kadınlara ve insanlara dadanan dişi varlık",
+    "name": "Ğanim",
     "location": "Nusaybin ve Midyat.",
-    "summary": "**Ad/varlık:** Ğanim; bağlama göre albastı, alkarısı veya Pirabok rolündeki dişi cin.\n\nNusaybin ve Midyat’ta bazı kaynak kişiler hamile kadınlara dadanan dişi varlığa “ğanim” der. Bir kaynak kişi, bu adın özellikle hamile kadınlara musallat olanlara verildiğini söyler. Diğer kaynak kişi ise köylerinde normal insanlara dadananlara da aynı adın verildiğini belirtir. Böylece terimin kapsamı tek bir hedefle sınırlı değildir. Ğanim, doğum ve gebelik eşiğini tehdit eden alkarısı/albastı rolüyle kadın bedenine yönelir; başka varyantta ise sıradan yetişkinleri korkutan veya rahatsız eden bir dişi cin konumundadır. Metin, Ğanim hakkında uzun bir olay örgüsü vermediği için burada ayrıntı tamamlamak doğru olmaz. Kaydın değeri, Mardin bölgesinde farklı yerel adların aynı demonik çekirdeğe bağlanabildiğini göstermesidir. Pirabok ve alkarısı ile eşleştirilmesi, bölgesel sınıflandırmanın sabit olmadığını; anlatıcıların deneyime, köye ve hedef kişiye göre terim değiştirdiğini düşündürür. Bu nedenle Ğanim’i tek ve değişmez bir “kahraman” değil, doğum eşiği ile musallat olma motiflerinin yerel adlandırması olarak okumak gerekir. [1]",
+    "summary": "Nusaybin ve Midyat’ta hamile kadınlara musallat olan dişi varlığa Ğanim denir. Bazı anlatılarda aynı ad, sıradan insanları rahatsız eden dişi cin için de kullanılır. Gebelik eşiğinde başlayan korku, evin içindeki herkese yayılabilir.\n\nGece, kimin hedef seçileceğini kimse bilemez. Ğanim’in adı anıldığında, hamile kadın da ev halkı da kapının ardındaki sessizliği dinler.",
     "motifs": [
       "Yerel adlandırma",
       "dişi cin",
@@ -2087,9 +2087,9 @@ export const folkloreData = [
   {
     "id": "guneydogu-anadolu-mir-osman-in-dogum-icin-ebe-kacirmasi",
     "region": "guneydogu-anadolu",
-    "name": "Mir Osman’ın doğum için ebe kaçırması",
+    "name": "Mir Osman",
     "location": "Nusaybin’e bağlı Veysike köyü.",
-    "summary": "**Ad/varlık:** Mir Osman; cinlerin lideri veya “cinlerin miri”; Ebe Fatma; cin askerleri.\n\nCinlerin lideri Mir Osman’ın karısının doğum vakti yaklaşır, fakat cinler doğumu yaptıramaz. Bir cin, insanlar arasında Kışla Mahallesi’nde yaşayan maharetli ebe Fatma’yı önerir. Mir Osman’ın emriyle Fatma yatsı namazından sonra bulunup Veysike köyüne götürülür. Kadın, yanındaki yabancıların ayaklarının ters olduğunu görünce onların cin olduğunu anlar ve korkar. Mir Osman, karısını sağ salim doğurtabilirse Fatma’ya dilediğini vereceğini, başaramazsa ölümle karşılaşacağını söyler. Fatma doğumu başarıyla yaptırır; Mir Osman memnun olur ve onu soğan kabuklarıyla ödüllendirerek evine gönderir. Sabah ezanına yakın cinler kaybolur. Fatma, soğan kabuklarını değersiz sanıp atmak ister. Kocası birkaç kabuğun altına dönüştüğünü görünce ödülün tılsımlı olduğunu anlar; fakat geri kalan altınlar çoktan kaybedilmiştir. Mir Osman’ın bu varyantı korkutucu olduğu kadar düzen kurucudur: insan ebe, cin topluluğunun hayati işini çözer; cin lideri sözünü tutar; ezan insan dünyasına dönüş eşiği olur. Veysike’deki mezar/ziyaret anlatıları Mir Osman’ı yalnız bir korku varlığı değil, bereket getiren koruyucu güç olarak da konumlandırır. [1]",
+    "summary": "Cinlerin miri Mir Osman’ın karısının doğumu yaklaşır, ama cinler doğumu yaptıramaz. Yatsıdan sonra Ebe Fatma’yı evinden alıp Veysike’ye götürürler. Fatma, yanındakilerin ayaklarının ters olduğunu görünce cinlerle gittiğini anlar. Mir Osman, doğumu başarıyla yaptırmazsa onu öldürmekle tehdit eder.\n\nFatma çocuğu sağ salim dünyaya getirir. Mir Osman onu soğan kabuklarıyla ödüllendirip şafak yaklaşırken evine yollar. Kabukların altın olduğunu kocası fark ettiğinde çoğu çoktan atılmıştır. Ezanla cinler kaybolur; geriye gecenin içinde kazanılmış ama elden kaçmış bir servet kalır.",
     "motifs": [
       "Ters ayak",
       "gece kaçırılması",

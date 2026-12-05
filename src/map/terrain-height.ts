@@ -1,5 +1,5 @@
 import turkeyGeo from '../data/geo/turkey.geo.json';
-import { createGeoBounds } from '../../scripts/geo-bounds.mjs';
+import { createGeoBounds } from './geo-bounds.mjs';
 
 export const HEIGHT_GAMMA = 1.75;
 export const RELIEF_MAX = 0.6;
