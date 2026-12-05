@@ -31,10 +31,10 @@ interface TerrainFromTexturesProps {
 }
 
 const texturePaths = [
-  '/terrain/turkey-color.png',
-  '/terrain/turkey-height-rg.png',
-  '/terrain/turkey-biomes.png',
-  '/terrain/turkey-region-layer.png',
+  `${import.meta.env.BASE_URL}terrain/turkey-color.png`,
+  `${import.meta.env.BASE_URL}terrain/turkey-height-rg.png`,
+  `${import.meta.env.BASE_URL}terrain/turkey-biomes.png`,
+  `${import.meta.env.BASE_URL}terrain/turkey-region-layer.png`,
 ] as const;
 
 const terrainToneContrast = 1;

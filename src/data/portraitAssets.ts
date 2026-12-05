@@ -55,5 +55,5 @@ const portraitFilesById: Readonly<Record<string, string>> = {
 export function portraitAssetPathForRecord(recordId: string): string | undefined {
   const portraitId = portraitIdsByRecordId[recordId] ?? recordId;
   const file = portraitFilesById[portraitId];
-  return file ? `/art/portre/${file}` : undefined;
+  return file ? `${import.meta.env.BASE_URL}art/portre/${file}` : undefined;
 }

@@ -9,11 +9,12 @@ const [minX, minY] = toWorld(minLat, minLng);
 const [maxX, maxY] = toWorld(maxLat, maxLng);
 const [viewMinX] = toWorld(minLat, viewMinLng);
 const [viewMaxX] = toWorld(minLat, viewMaxLng);
+const publicAssetPath = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\/+/u, '')}`;
 
-export const MAP_CONTEXT_TEXTURE = contextConfig.texturePath;
-export const MAP_CONTEXT_ARTWORK_TEXTURE = contextConfig.artwork.texturePath;
-export const MAP_CONTEXT_ARTWORK_NORTH_TEXTURE = contextConfig.artwork.northTexturePath;
-export const MAP_CONTEXT_ARTWORK_SOUTH_TEXTURE = contextConfig.artwork.southTexturePath;
+export const MAP_CONTEXT_TEXTURE = publicAssetPath(contextConfig.texturePath);
+export const MAP_CONTEXT_ARTWORK_TEXTURE = publicAssetPath(contextConfig.artwork.texturePath);
+export const MAP_CONTEXT_ARTWORK_NORTH_TEXTURE = publicAssetPath(contextConfig.artwork.northTexturePath);
+export const MAP_CONTEXT_ARTWORK_SOUTH_TEXTURE = publicAssetPath(contextConfig.artwork.southTexturePath);
 export const MAP_CONTEXT_OVERVIEW_WIDTH = viewMaxX - viewMinX;
 export const MAP_CONTEXT_ARTWORK_PLANE = Object.freeze(createMapContextArtworkGrid(turkeyGeo, contextConfig.artwork).plane);
 const artworkExtensionHeight = MAP_CONTEXT_ARTWORK_PLANE.width * contextConfig.artwork.edgeExtensionWorldPixels / contextConfig.artwork.sourceWidth;

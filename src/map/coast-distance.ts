@@ -123,7 +123,7 @@ function imageToCoastTexture(image: HTMLImageElement): THREE.DataTexture {
   return createCoastDistanceTexture(data, width, height);
 }
 
-export function loadCoastDistanceTexture(source = '/terrain/turkey-silhouette.png'): Promise<THREE.DataTexture> {
+export function loadCoastDistanceTexture(source = `${import.meta.env.BASE_URL}terrain/turkey-silhouette.png`): Promise<THREE.DataTexture> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
